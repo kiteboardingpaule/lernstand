@@ -14,10 +14,10 @@ struct OverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header(summary)
-                // Ganz oben: Klausuren, dann Fristen, dann der Tagesplan und Allgemein.
+                // Ganz oben: Klausuren, dann Fristen, dann der Tagesplan und die Todos.
                 ExamsAndDeadlines(semester: semester, selection: $selection)
                 TodayPlanCard(semester: semester) { selection = .plan }
-                GeneralTodosCard(semester: semester) { selection = .general }
+                GeneralTodosCard(semester: semester, openCourse: { selection = .course($0) }) { selection = .general }
 
                 if courses.isEmpty {
                     Text("Noch keine Fächer. Leg oben rechts mit + eins an oder importier eine Setup-Datei (Ablage → Importieren).")
@@ -130,19 +130,17 @@ struct OverviewView: View {
     }
 }
 
-/// Allgemeine Todos und Notizen, farbig abgesetzt; Todos direkt abhakbar, Notizen direkt bearbeitbar.
+/// Alle Todos und die allgemeinen Notizen, farbig abgesetzt; Todos direkt abhakbar, Notizen direkt bearbeitbar.
 private struct GeneralTodosCard: View {
     @Bindable var semester: Semester
+    let openCourse: (Course) -> Void
     let showAll: () -> Void
 
-    @Environment(\.modelContext) private var context
-
     var body: some View {
-        let todos = semester.sortedGeneralTodos
-        let open = todos.filter { !$0.isDone }.count
+        let open = semester.todoGroups.reduce(0) { $0 + $1.open.count }
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Label("Allgemein", systemImage: "checklist")
+                Label("Todos", systemImage: "checklist")
                     .font(.headline)
                     .foregroundStyle(Color.accentColor)
                 Text(open == 0 ? "nichts offen" : "\(open) offen")
@@ -152,7 +150,7 @@ private struct GeneralTodosCard: View {
                     .buttonStyle(.link)
             }
             TodosAndNotes(notes: $semester.generalNotes, notesMinHeight: 64) {
-                TodoListView(todos: todos) { semester.addGeneralTodo($0, in: context) }
+                AllTodosView(semester: semester, openCourse: openCourse)
             }
         }
         .tintedCard(.accentColor)

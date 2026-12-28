@@ -94,7 +94,7 @@ struct WeekView: View {
     private func dayHeader(_ day: Date, allDay: [WeekItem]) -> some View {
         let isToday = Calendar.semester.isDate(day, inSameDayAs: today)
         let settings = semester.calendarSync
-        let hasOwn = settings.hasOwnTime(on: day) || settings.isOff(day) || semester.catchUp.hasOwnAmount(on: day)
+        let hasOwn = settings.hasOwnTime(on: day) || settings.isOff(day) || semester.catchUp.hasOwnChoice(on: day)
         return VStack(alignment: .leading, spacing: 3) {
             Button { editedDay = day } label: {
                 HStack(spacing: 4) {
@@ -112,7 +112,7 @@ struct WeekView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(isPast(day) ? "Tag ansehen" : "Lernzeit und Menge für diesen Tag. Hierher gezogen, kommt etwas ohne feste Uhrzeit in die Lernzeit.")
+            .help(isPast(day) ? "Tag ansehen" : "Lernzeit und Aufholplan für diesen Tag. Hierher gezogen, kommt etwas ohne feste Uhrzeit in die Lernzeit.")
             .popover(isPresented: Binding(get: { editedDay == day }, set: { if !$0, editedDay == day { editedDay = nil } }), arrowEdge: .bottom) {
                 DayPopover(semester: semester, day: day, openDay: openDay) { editedDay = nil }
                     .environment(\.today, today)

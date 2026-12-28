@@ -26,6 +26,7 @@ struct CatchUpView: View {
                 } else {
                     verdict(settings: settings, preview: preview)
                 }
+                if !preview.days.isEmpty { UpcomingDays(days: preview.days) }
                 settingsCard(settings)
                 if !preview.courses.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
@@ -86,9 +87,9 @@ struct CatchUpView: View {
         let color: Color = missing > 0 ? .red : late > 0 ? .orange : .green
         VStack(alignment: .leading, spacing: 8) {
             Label {
-                Text(missing > 0 ? "Mit \(settings.perDay) am Tag " + (missing == 1 ? "passt eine Sache" : "passen \(missing) Sachen") + " nicht mehr."
-                     : late > 0 ? "Mit \(settings.perDay) am Tag wird es knapp."
-                     : "Mit \(settings.perDay) am Tag geht alles auf.")
+                Text(missing > 0 ? (missing == 1 ? "Eine Sache passt" : "\(missing) Sachen passen") + " nicht mehr in deine Lernzeit."
+                     : late > 0 ? "Mit deiner Lernzeit wird es knapp."
+                     : "Mit deiner Lernzeit geht alles auf.")
             } icon: {
                 Image(systemName: missing > 0 ? "xmark.octagon.fill" : late > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                     .foregroundStyle(color)
@@ -97,8 +98,9 @@ struct CatchUpView: View {
             Text(detail(settings: settings, preview: preview))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if missing > 0 || late > 0, let needed = preview.neededPerDay {
-                Button("Auf \(needed) am Tag stellen") { withAnimation(.snappy) { update { $0.perDay = needed } } }
+            if missing > 0 || late > 0, let extra = preview.extraMinutes, extra > 0 {
+                Button("Jeden Lerntag \(DayFormat.duration(minutes: extra)) länger") { withAnimation(.snappy) { semester.extendStudyTime(by: extra) } }
+                    .help("Verlängert die Lernzeit an allen Lerntagen der Woche")
             }
         }
         .tintedCard(color)
@@ -106,21 +108,19 @@ struct CatchUpView: View {
 
     private func detail(settings: CatchUpSettings, preview: CatchUpPreview) -> String {
         let from = Calendar.semester.isDate(preview.start, inSameDayAs: today) ? "ab heute" : "ab morgen"
-        var parts = ["\(counted(preview.openCount, "Sache", "Sachen")) offen, verteilt \(from)." + (preview.lastDay.map { " Am \(DayFormat.short($0)) bist du durch." } ?? "")]
+        var parts = ["\(counted(preview.openCount, "Sache", "Sachen")) offen, rund \(max(1, Int((Double(preview.openMinutes) / 60).rounded()))) Std., verteilt \(from)."
+            + (preview.lastDay.map { " Am \(DayFormat.short($0)) bist du durch." } ?? "")]
         if preview.lateCount > 0 {
             parts.append("\(preview.lateCount) davon erst in der Zeit, die zum Wiederholen gedacht ist.")
         }
-        if let needed = preview.neededPerDay {
-            if needed < settings.perDay {
-                parts.append("Auch \(needed) am Tag \(needed == 1 ? "würde" : "würden") reichen.")
-            } else if needed > settings.perDay {
-                parts.append("Ab \(needed) am Tag geht alles auf. Oder du lässt etwas weg.")
+        if let extra = preview.extraMinutes {
+            if extra <= -30 {
+                parts.append("Auch \(DayFormat.duration(minutes: -extra)) weniger je Lerntag würden reichen.")
+            } else if extra > 0 {
+                parts.append("Mit \(DayFormat.duration(minutes: extra)) mehr je Lerntag geht alles auf. Oder du lässt etwas weg.")
             }
         } else {
-            // Tage mit eigener Menge bleiben bei der Suche, wie sie sind.
-            parts.append(settings.weekdayAmounts.isEmpty && settings.dateAmounts.isEmpty
-                ? "Auch \(Semester.maxPerDay) am Tag reichen nicht. Lass weg, was für die Klausur nicht zählt."
-                : "Mehr an den übrigen Tagen reicht nicht. Gib den Tagen mit eigener Menge mehr oder lass etwas weg.")
+            parts.append("Auch lange Lerntage reichen nicht. Nimm weitere Lerntage dazu oder lass weg, was für die Klausur nicht zählt.")
         }
         return parts.joined(separator: " ")
     }
@@ -129,11 +129,8 @@ struct CatchUpView: View {
 
     private func settingsCard(_ settings: CatchUpSettings) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SteadyStepper(label: "Menge am Tag", value: Binding(get: { settings.perDay }, set: { value in update { $0.perDay = value } }),
-                          range: 1...Semester.maxPerDay, suffix: "am Tag", isStrong: true)
-                .help("Selbst Geplantes zählt mit: Hast du dir für einen Tag schon etwas vorgenommen, verteilt die App dort entsprechend weniger.")
             WeekdayPlanTable(semester: semester)
-            Text("Einzelne Tage änderst du im Kalender in der Woche: Termin ziehen oder den Tag oben anklicken.")
+            Text("Der Plan füllt deine Lernzeit, selbst Geplantes zählt mit. Einzelne Tage änderst du im Kalender in der Woche: Termin ziehen oder den Tag oben anklicken.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             SteadyStepper(label: "Tage zum Wiederholen", value: Binding(get: { settings.bufferDays }, set: { value in update { $0.bufferDays = value } }),
@@ -150,6 +147,56 @@ struct CatchUpView: View {
         Binding(get: { expanded.contains(id) }, set: { isOn in
             withAnimation(.snappy) { if isOn { expanded.insert(id) } else { expanded.remove(id) } }
         })
+    }
+}
+
+/// Die nächsten Lerntage, so wie man sie abarbeitet: was zusammengehört, in einer Zeile.
+private struct UpcomingDays: View {
+    let days: [CatchUpDay]
+
+    @State private var showsAll = false
+    private static let few = 5
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Nächste Lerntage", systemImage: "calendar.day.timeline.left")
+            VStack(alignment: .leading, spacing: 0) {
+                let shown = showsAll ? days : Array(days.prefix(Self.few))
+                ForEach(shown) { day in
+                    if day.id != shown.first?.id { Divider() }
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(DayFormat.short(day.day)).fontWeight(.medium)
+                            Text(DayFormat.duration(minutes: day.minutes)).font(.callout).foregroundStyle(.secondary)
+                        }
+                        .monospacedDigit()
+                        .frame(width: 112, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 5) {
+                            ForEach(day.packages) { package in
+                                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                    Circle().fill(package.course.color).frame(width: 8, height: 8)
+                                    Text(package.course.displayShortName).fontWeight(.medium)
+                                    Text(package.nodes.map(\.title).joined(separator: ", ")).foregroundStyle(.secondary)
+                                    Spacer(minLength: 8)
+                                    Text(DayFormat.duration(minutes: package.minutes)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+                if days.count > Self.few {
+                    Divider()
+                    Button(showsAll ? "Weniger zeigen" : "Alle \(days.count) Tage zeigen") { withAnimation(.snappy) { showsAll.toggle() } }
+                        .buttonStyle(.link)
+                        .padding(.vertical, 8)
+                }
+            }
+            .padding(.horizontal, 14)
+            .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        }
     }
 }
 
@@ -234,6 +281,11 @@ private struct CatchUpCourseCard: View {
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 4) {
+                    Text(estimates)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 4)
+                        .help("Anfangs übliche Werte. Ziehst du Termine im Kalender länger oder kürzer, lernt die App daraus.")
                     ForEach(item.entries) { row($0) }
                     let skipped = item.course.skippedNodes
                     if !skipped.isEmpty {
@@ -265,6 +317,12 @@ private struct CatchUpCourseCard: View {
         var parts = [end, "\(item.entries.count) offen", "nötig \(rate(item.neededPerWeek)) pro Woche, zuletzt \(rate(item.pacePerWeek))"]
         if let last = item.lastDay { parts.append("fertig \(DayFormat.short(last))") }
         return parts.joined(separator: " · ")
+    }
+
+    /// „Geschätzt: VL 65 Min., Übung 45 Min.“
+    private var estimates: String {
+        "Geschätzt: " + item.course.visibleChannels.filter { channel in item.entries.contains { $0.node.channel === channel } }
+            .map { "\($0.name) \(DayFormat.duration(minutes: $0.estimatedMinutes))" }.joined(separator: ", ")
     }
 
     private var badge: some View {

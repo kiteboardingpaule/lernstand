@@ -10,6 +10,12 @@ public struct StudyTime: Codable, Hashable, Sendable {
         self.minutes = max(5, minutes)
     }
 
+    /// Gleich lang, aber früher begonnen, falls es sonst zu spät endet. Vor 6 Uhr beginnt nichts.
+    public func endingBy(_ end: Int) -> StudyTime {
+        guard start.minutes + minutes > end else { return self }
+        return StudyTime(start: TimeOfDay(minutes: max(6 * 60, end - minutes)), minutes: minutes)
+    }
+
     public func interval(on day: Date, calendar: Calendar = .semester) -> DateInterval {
         let begin = calendar.date(bySettingHour: start.hour, minute: start.minute, second: 0, of: day) ?? day
         return DateInterval(start: begin, duration: TimeInterval(minutes * 60))
@@ -122,10 +128,15 @@ public struct CalendarMark: Equatable, Sendable {
         self.time = time
         self.notes = notes
     }
+
+    /// Schlüssel des Termins, solange es ihn an dem Tag nur einmal gibt.
+    public func key(calendar: Calendar = .semester) -> String {
+        "termin/\(BackupCodec.dayString(day, calendar: calendar))/\(title.filter { $0.isLetter || $0.isNumber })"
+    }
 }
 
 /// Ein Termin, wie er im Kalender stehen soll.
-public struct CalendarEntry: Equatable, Sendable, Identifiable {
+public struct CalendarEntry: Codable, Equatable, Sendable, Identifiable {
     /// Daran erkennt die App ihre Termine wieder.
     public var key: String
     public var title: String
@@ -134,10 +145,13 @@ public struct CalendarEntry: Equatable, Sendable, Identifiable {
     public var end: Date
     public var isAllDay: Bool
     public var alarmMinutes: Int?
+    /// Kennungen der Sachen darin. Steht nicht im Kalender, sondern hilft, Änderungen von dort zuzuordnen.
+    public var items: [String] = []
 
     public var id: String { key }
 
-    public init(key: String, title: String, notes: String, start: Date, end: Date, isAllDay: Bool, alarmMinutes: Int? = nil) {
+    public init(key: String, title: String, notes: String, start: Date, end: Date, isAllDay: Bool, alarmMinutes: Int? = nil, items: [String] = []) {
+        self.items = items
         self.key = key
         self.title = title
         self.notes = notes
@@ -150,11 +164,18 @@ public struct CalendarEntry: Equatable, Sendable, Identifiable {
     /// Steht im Kalender schon dasselbe? Kalender-Server ändern Kleinigkeiten (Leerraum am Ende, Sekunden,
     /// das Ende ganztägiger Termine); würde das zählen, schriebe die App endlos neu.
     func matches(_ other: CalendarEntry, calendar: Calendar = .semester) -> Bool {
-        func text(_ value: String) -> String {
-            value.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        guard text(title) == text(other.title), text(notes) == text(other.notes),
-              isAllDay == other.isAllDay, alarmMinutes == other.alarmMinutes else { return false }
+        hasSameTitle(as: other) && Self.plain(notes) == Self.plain(other.notes) && alarmMinutes == other.alarmMinutes
+            && hasSameTime(as: other, calendar: calendar)
+    }
+
+    private static func plain(_ value: String) -> String {
+        value.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public func hasSameTitle(as other: CalendarEntry) -> Bool { Self.plain(title) == Self.plain(other.title) }
+
+    public func hasSameTime(as other: CalendarEntry, calendar: Calendar = .semester) -> Bool {
+        guard isAllDay == other.isAllDay else { return false }
         if isAllDay { return calendar.isDate(start, inSameDayAs: other.start) }
         return abs(start.timeIntervalSince(other.start)) < 60 && abs(end.timeIntervalSince(other.end)) < 60
     }
@@ -184,7 +205,7 @@ public enum CalendarPlanner {
                 guard let time = item.time else { continue }
                 let interval = time.interval(on: day, calendar: calendar)
                 result.append(CalendarEntry(key: unique("sache/\(item.key)"), title: (item.isDone ? "✓ " : "") + item.name, notes: item.detail ?? "",
-                                            start: interval.start, end: interval.end, isAllDay: false, alarmMinutes: settings.alarmMinutes))
+                                            start: interval.start, end: interval.end, isAllDay: false, alarmMinutes: settings.alarmMinutes, items: [item.key]))
             }
             let items = all.filter { $0.time == nil }
             guard !items.isEmpty else { continue }
@@ -203,16 +224,16 @@ public enum CalendarPlanner {
                 }
                 result.append(CalendarEntry(key: "lernen/\(key)", title: blockTitle(items), notes: lines.joined(separator: "\n"),
                                             start: isAllDay ? start : interval.start, end: isAllDay ? start : interval.end,
-                                            isAllDay: isAllDay, alarmMinutes: isAllDay ? nil : settings.alarmMinutes))
+                                            isAllDay: isAllDay, alarmMinutes: isAllDay ? nil : settings.alarmMinutes, items: items.map(\.key)))
             case .single:
                 for (index, (item, segment)) in zip(items, segments).enumerated() {
                     result.append(CalendarEntry(key: "lernen/\(key)/\(index + 1)", title: (item.isDone ? "✓ " : "") + item.name, notes: item.detail ?? "",
-                                                start: moment(segment.start), end: moment(segment.end), isAllDay: false, alarmMinutes: index == 0 ? settings.alarmMinutes : nil))
+                                                start: moment(segment.start), end: moment(segment.end), isAllDay: false, alarmMinutes: index == 0 ? settings.alarmMinutes : nil, items: [item.key]))
                 }
             }
         }
         for mark in marks {
-            let key = unique("termin/\(BackupCodec.dayString(mark.day, calendar: calendar))/\(mark.title.filter { $0.isLetter || $0.isNumber })")
+            let key = unique(mark.key(calendar: calendar))
             let day = calendar.startOfDay(for: mark.day)
             if let time = mark.time, let end = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: day) {
                 result.append(CalendarEntry(key: key, title: mark.title, notes: mark.notes, start: max(day, end.addingTimeInterval(-30 * 60)), end: end, isAllDay: false))
@@ -244,7 +265,10 @@ public enum CalendarPlanner {
     public static func changes<ID: Hashable>(existing: [(id: ID, entry: CalendarEntry)], desired: [CalendarEntry]) -> CalendarChanges<ID> {
         var changes = CalendarChanges<ID>()
         var open = Dictionary(desired.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-        for (id, entry) in existing {
+        // Doppelt vorhanden: Es bleibt der Termin, der schon richtig liegt, nicht einfach der frühere.
+        let settled = existing.filter { entry in open[entry.entry.key].map { entry.entry.hasSameTime(as: $0) } ?? false }
+        let others = existing.filter { entry in !(open[entry.entry.key].map { entry.entry.hasSameTime(as: $0) } ?? false) }
+        for (id, entry) in settled + others {
             // Nicht mehr gewollt oder doppelt vorhanden: weg damit.
             guard let wanted = open.removeValue(forKey: entry.key) else {
                 changes.delete.append(id)

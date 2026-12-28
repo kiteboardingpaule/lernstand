@@ -5,26 +5,14 @@ struct TodoListView: View {
     let todos: [TodoItem]
     let onAdd: (String) -> Void
 
-    @State private var newText = ""
     @State private var showDone = false
-    @FocusState private var isAdding: Bool
 
     var body: some View {
         let open = todos.filter { !$0.isDone }
         let done = todos.filter(\.isDone)
         VStack(alignment: .leading, spacing: 6) {
             ForEach(open) { TodoRow(todo: $0) }
-
-            HStack(spacing: 8) {
-                Image(systemName: "plus.circle")
-                    .foregroundStyle(.secondary)
-                TextField("Neues Todo", text: $newText)
-                    .textFieldStyle(.plain)
-                    .focused($isAdding)
-                    .onSubmit(add)
-            }
-            .padding(.vertical, 2)
-
+            NewTodoField(onAdd: onAdd)
             if !done.isEmpty {
                 DisclosureGroup("Erledigt (\(done.count))", isExpanded: $showDone) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -37,6 +25,25 @@ struct TodoListView: View {
             }
         }
     }
+}
+
+private struct NewTodoField: View {
+    let onAdd: (String) -> Void
+
+    @State private var newText = ""
+    @FocusState private var isAdding: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "plus.circle")
+                .foregroundStyle(.secondary)
+            TextField("Neues Todo", text: $newText)
+                .textFieldStyle(.plain)
+                .focused($isAdding)
+                .onSubmit(add)
+        }
+        .padding(.vertical, 2)
+    }
 
     private func add() {
         let text = newText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -44,6 +51,64 @@ struct TodoListView: View {
         onAdd(text)
         newText = ""
         isAdding = true
+    }
+}
+
+/// Alle Todos des Semesters: erst die allgemeinen, dann Fach für Fach wie in der Seitenleiste. Erledigtes steht gesammelt darunter.
+struct AllTodosView: View {
+    let semester: Semester
+    let openCourse: (Course) -> Void
+
+    @Environment(\.modelContext) private var context
+    @State private var showDone = false
+
+    var body: some View {
+        let groups = semester.todoGroups
+        let done = groups.filter { !$0.done.isEmpty }
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(groups.filter { $0.course == nil || !$0.open.isEmpty }) { group in
+                VStack(alignment: .leading, spacing: 6) {
+                    header(group)
+                    ForEach(group.open) { TodoRow(todo: $0) }
+                    // Neues kommt zu den allgemeinen; für ein Fach auf dessen Seite.
+                    if group.course == nil { NewTodoField { semester.addGeneralTodo($0, in: context) } }
+                }
+            }
+            if !done.isEmpty {
+                DisclosureGroup("Erledigt (\(done.reduce(0) { $0 + $1.done.count }))", isExpanded: $showDone) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(done) { group in
+                            VStack(alignment: .leading, spacing: 6) {
+                                header(group)
+                                ForEach(group.done) { TodoRow(todo: $0) }
+                            }
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func header(_ group: TodoGroup) -> some View {
+        if let course = group.course {
+            Button { openCourse(course) } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(course.color).frame(width: 8, height: 8)
+                    Text(group.name).font(.callout.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Zum Fach")
+        } else {
+            HStack(spacing: 6) {
+                Circle().fill(Color.accentColor).frame(width: 8, height: 8)
+                Text(group.name).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -191,25 +256,25 @@ struct NotesEditor: View {
     }
 }
 
+/// Seite „Todos“ mit den allgemeinen Notizen.
 struct GeneralTodosView: View {
     @Bindable var semester: Semester
-
-    @Environment(\.modelContext) private var context
+    @Binding var selection: SidebarItem?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Allgemein")
+                Text("Todos")
                     .font(.title.bold())
-                Text("Alles, was zu keinem Fach gehört: Anmeldungen, Teams, Organisatorisches.")
+                Text("Alles auf einen Blick: Allgemeines wie Anmeldungen und Teams, dann die Todos deiner Fächer.")
                     .foregroundStyle(.secondary)
                 TodosAndNotes(notes: $semester.generalNotes) {
-                    TodoListView(todos: semester.sortedGeneralTodos) { semester.addGeneralTodo($0, in: context) }
+                    AllTodosView(semester: semester) { selection = .course($0) }
                 }
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("Allgemein")
+        .navigationTitle("Todos")
     }
 }

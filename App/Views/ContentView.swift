@@ -184,7 +184,7 @@ struct ContentView: View {
         case .catchUp:
             CatchUpView(semester: semester, selection: $selection)
         case .general:
-            GeneralTodosView(semester: semester)
+            GeneralTodosView(semester: semester, selection: $selection)
         case .course(let course) where course.semester === semester && course.isPresent:
             CourseView(course: course)
         default:

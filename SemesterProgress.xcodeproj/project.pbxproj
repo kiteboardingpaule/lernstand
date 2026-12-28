@@ -23,6 +23,7 @@
 		37594CB16B09888F0441CB2A /* SemesterCore in Frameworks */ = {isa = PBXBuildFile; productRef = B532E63AC1A75BDF0761D9F2 /* SemesterCore */; };
 		38AF0E2BB8E3BC38E1AD3928 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D683EA89C7D950C284C3B80 /* MenuBarView.swift */; };
 		497354113FE57546697ACB95 /* MarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B994E0B21901EF08C3983F2 /* MarkdownView.swift */; };
+		4E4DFD75A38CB6E24870F245 /* CalendarImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38347954CE0C07F8B956D84F /* CalendarImport.swift */; };
 		4F37BB476619FA93B8505E01 /* CatchUp+Logic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076AD789A20BBD75629EA332 /* CatchUp+Logic.swift */; };
 		4F8FE9B5C32638FA3484352B /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 393DF6E73D55A169113F0882 /* CalendarView.swift */; };
 		510C9C21DA959A47454D6866 /* WeekZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846C9812FBB31A54F786DC06 /* WeekZoom.swift */; };
@@ -79,6 +80,7 @@
 		211402F5EC0C50A7CCD02543 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		2EEE25C09F8FD5A7A9300FDD /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
 		337DC265BC8E2CEAEC6336B3 /* PatchApplier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchApplier.swift; sourceTree = "<group>"; };
+		38347954CE0C07F8B956D84F /* CalendarImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarImport.swift; sourceTree = "<group>"; };
 		393DF6E73D55A169113F0882 /* CalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarView.swift; sourceTree = "<group>"; };
 		3B994E0B21901EF08C3983F2 /* MarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownView.swift; sourceTree = "<group>"; };
 		3C234E42A43A5B6918D05BF1 /* Model+Logic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Model+Logic.swift"; sourceTree = "<group>"; };
@@ -222,6 +224,7 @@
 			isa = PBXGroup;
 			children = (
 				011E3516C4C1B933F88176A0 /* Calendar+Logic.swift */,
+				38347954CE0C07F8B956D84F /* CalendarImport.swift */,
 				076AD789A20BBD75629EA332 /* CatchUp+Logic.swift */,
 				3C234E42A43A5B6918D05BF1 /* Model+Logic.swift */,
 				80438183B8076683992E496B /* Models.swift */,
@@ -368,6 +371,7 @@
 				17813870D5F549D43654FD4C /* AutoBackup.swift in Sources */,
 				F34AE2960748511A2420DD43 /* BackupMapper.swift in Sources */,
 				DA8418B6AFF5A4D889F4FEBD /* Calendar+Logic.swift in Sources */,
+				4E4DFD75A38CB6E24870F245 /* CalendarImport.swift in Sources */,
 				0AC102AA268568FF97F0CC5B /* CalendarLink.swift in Sources */,
 				0885CD08441C5B79C306C57C /* CalendarSync.swift in Sources */,
 				4F8FE9B5C32638FA3484352B /* CalendarView.swift in Sources */,
@@ -585,7 +589,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 32;
+				CURRENT_PROJECT_VERSION = 34;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -600,7 +604,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 32;
+				MARKETING_VERSION = 34;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
 				PRODUCT_NAME = "Semester Progress";
@@ -637,7 +641,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 32;
+				CURRENT_PROJECT_VERSION = 34;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -652,7 +656,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 32;
+				MARKETING_VERSION = 34;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
 				PRODUCT_NAME = "Semester Progress";

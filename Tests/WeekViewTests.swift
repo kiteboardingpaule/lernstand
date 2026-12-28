@@ -528,12 +528,9 @@ import Testing
         func arrows(_ stage: Stage) -> [CGRect] { find(NSStepper.self, in: stage.host).map { $0.convert($0.bounds, to: nil) } }
         settings.picture("7-tag")
         let before = arrows(settings)
-        #expect(before.count == 1)   // nur die Menge; Uhrzeiten haben keine Pfeile
-        for amount in [0, 1, 10, 4] {
-            semester.updateCatchUp { $0.setAmount(amount, on: day(1)) }
-            settings.settle(0.1)
-            #expect(arrows(settings) == before, "Menge \(amount)")
-        }
+        #expect(before.isEmpty)   // Uhrzeiten haben keine Pfeile
+        semester.updateCatchUp { $0.setLearns(false, on: day(1)) }
+        settings.settle(0.1)
         semester.updateCalendarSync { $0.setTime(time(7, 15, 600), on: day(1)) }
         settings.settle(0.1)
         #expect(arrows(settings) == before)
@@ -541,11 +538,11 @@ import Testing
         let table = Stage(CatchUpView(semester: semester, selection: .constant(nil)).environment(\.today, today).modelContainer(container), size: CGSize(width: 900, height: 700))
         defer { table.close() }
         let rows = arrows(table)
-        #expect(rows.count >= 9)
-        semester.updateCatchUp { $0.perDay = 10; $0.bufferDays = 1; $0.setAmount(2, weekday: 3); $0.weekdays.remove(2) }
+        #expect(!rows.isEmpty)   // Tage zum Wiederholen, freie Tage
+        semester.updateCatchUp { $0.bufferDays = 1; $0.weekdays.remove(2) }
         table.settle(0.1)
         // Nur waagerecht: Darüber darf der Text zum Ergebnis eine Zeile mehr brauchen.
-        #expect(arrows(table).prefix(9).map(\.minX) == rows.prefix(9).map(\.minX))
+        #expect(arrows(table).map(\.minX) == rows.map(\.minX))
         table.picture("8-aufholplan")
     }
 

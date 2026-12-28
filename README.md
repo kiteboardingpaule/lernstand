@@ -23,7 +23,7 @@ Die Schritte 3 und 4 sind nur einmal nötig. macOS fragt nach, weil die App nich
 
 - **Semester anlegen:** beim ersten Start Name und Zeitraum eintragen, dann oben rechts mit **+** deine Fächer.
 - **Erst mal ausprobieren:** [beispiel-schule.json](setup/beispiel-schule.json) herunterladen und in der App unter **Ablage → Importieren …** öffnen. ⌘Z macht den Import rückgängig.
-- **Kalender:** Unter Kalender → Woche ziehst du Offenes auf eine Uhrzeit. Auf Wunsch schreibt die App deine Lernzeiten in einen eigenen Kalender, der über iCloud auch auf dem iPhone erscheint. Das ist anfangs aus.
+- **Kalender:** Unter Kalender → Woche ziehst du Offenes auf eine Uhrzeit. Auf Wunsch schreibt die App deine Lernzeiten in einen eigenen Kalender, der über iCloud auch auf dem iPhone erscheint. Was du dort verschiebst oder löschst, übernimmt die App. Das ist anfangs aus.
 
 ## Aktualisieren
 

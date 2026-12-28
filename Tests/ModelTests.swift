@@ -932,33 +932,124 @@ import Testing
         return (semester, course)
     }
 
+    /// Jeden Tag gleich lang lernen.
+    func study(_ semester: Semester, minutes: Int) {
+        semester.updateCalendarSync { sync in for weekday in 1...7 { sync.weekdays[weekday] = StudyTime(start: TimeOfDay(hour: 9, minute: 0), minutes: minutes) } }
+    }
+
     @Test func catchUpSpreadsEverythingBeforeTheExam() throws {
         let (semester, course) = try catchUpSemester()
         let today = day("2026-11-10")
         var settings = CatchUpSettings()
-        settings.perDay = 1
         settings.freeDays = [DayRange(start: day("2026-12-24"), end: day("2026-12-26"))]
+        study(semester, minutes: 120)
         let preview = semester.catchUpPreview(today: today, settings: settings)
-        #expect(preview.openCount == 19 && preview.unplacedCount == 0 && preview.lateCount == 0 && preview.neededPerDay == 1)
+        #expect(preview.openCount == 19 && preview.unplacedCount == 0 && preview.lateCount == 0 && (preview.extraMinutes ?? 1) <= 0)
         #expect(preview.courses.count == 1 && preview.courses[0].due == day("2027-02-07"))
         let days = preview.assignments.map(\.day)
-        #expect(days == days.sorted() && Set(days).count == 19)   // höchstens eins am Tag
+        #expect(days == days.sorted())
         #expect(days.allSatisfy { settings.isWorkday($0) && $0 >= today && $0 <= day("2027-02-07") })
-        // Keine VL vor ihrem Termin, die Abgabe vom 20.11. mit Vorlauf.
+        #expect(preview.days.allSatisfy { $0.minutes <= 138 } && preview.days.flatMap(\.packages).flatMap(\.nodes) == preview.assignments.map(\.node))
+        // Keine VL vor ihrem Termin, die Abgabe vom 20.11. mit Vorlauf, die abgelaufene vom 6.11. gleich.
         #expect(preview.assignments.allSatisfy { $0.node.isDeadline || ($0.node.date ?? today) <= $0.day })
-        #expect(preview.assignments.first { $0.node === course.sortedChannels[2].sortedNodes[1] }?.day == day("2026-11-18"))
-        #expect(preview.assignments.first?.node === course.sortedChannels[2].sortedNodes[0])   // am 6.11. abgelaufen: zuerst
+        let deadlines = course.sortedChannels[2].sortedNodes.compactMap { node in preview.assignments.first { $0.node === node }?.day }
+        #expect(deadlines.count == 2 && deadlines[0] <= day("2026-11-12") && deadlines[1] <= day("2026-11-19"))
         let lectures = preview.assignments.filter { $0.node.channel?.name == "VL" }.map(\.node.index)
         #expect(lectures == lectures.sorted())
 
-        // Zwei Wochen vor der Klausur reicht eins am Tag nicht mehr, die App nennt das nötige Pensum.
+        // Zwei Wochen vor der Klausur reicht eine Stunde am Tag nicht mehr, die App nennt die nötige Lernzeit.
+        study(semester, minutes: 60)
         let late = semester.catchUpPreview(today: day("2027-02-01"), settings: settings)
-        #expect(late.unplacedCount > 0 && (late.neededPerDay ?? 0) > 1)
-        settings.perDay = late.neededPerDay!
+        #expect(late.unplacedCount > 0 && (late.extraMinutes ?? 0) > 0)
+        semester.extendStudyTime(by: try #require(late.extraMinutes))
         let enough = semester.catchUpPreview(today: day("2027-02-01"), settings: settings)
-        #expect(enough.unplacedCount == 0 && enough.lateCount == 0)
+        #expect(enough.unplacedCount == 0 && enough.lateCount == 0 && enough.extraMinutes == 0)
         // Klausur vorbei: nichts mehr zu holen.
         #expect(semester.catchUpPreview(today: day("2027-02-15"), settings: settings).courses.isEmpty)
+    }
+
+    @Test func lecturesComeWithTheirExerciseAndLearnFromHabits() throws {
+        let json = """
+        {"format": "semester-progress", "version": 1, "semesters": [{"name": "WS", "start": "2026-10-12", "end": "2027-02-05", "subjects": [
+          {"name": "Fluid", "channels": [
+            {"name": "VL", "kind": "regular", "weekdays": [3]},
+            {"name": "ZÜ", "kind": "regular", "rules": [{"weekdays": [3], "startDate": "2026-10-28"}]},
+            {"name": "Abgabe", "kind": "deadlines", "deadlines": ["2026-11-25", "2026-12-02", "2026-12-09", "2026-12-16"]}]}]}]}
+        """
+        let semester = try #require(try BackupMapper.importFile(try BackupCodec.decode(Data(json.utf8)), into: context, replacing: false).first)
+        let course = semester.sortedCourses[0]
+        let (lectures, exercises, papers) = (course.sortedChannels[0], course.sortedChannels[1], course.sortedChannels[2])
+        // Die Übung beginnt zwei Wochen später: ZÜ 1 gehört zu VL 3. Abgabe 1 und 2 wurden mit VL 3 und 4 abgehakt.
+        for (index, date) in [(0, "2026-11-01"), (1, "2026-11-02"), (2, "2026-11-10"), (3, "2026-11-17")] {
+            lectures.sortedNodes[index].isDone = true
+            lectures.sortedNodes[index].doneAt = day(date)
+        }
+        for (index, date) in [(0, "2026-11-10"), (1, "2026-11-17")] {
+            for channel in [exercises, papers] {
+                channel.sortedNodes[index].isDone = true
+                channel.sortedNodes[index].doneAt = day(date)
+            }
+        }
+        let numbers = course.packageNumbers()
+        #expect(numbers[exercises.sortedNodes[2].persistentModelID] == 5 && numbers[papers.sortedNodes[2].persistentModelID] == 5)
+        study(semester, minutes: 180)
+        let preview = semester.catchUpPreview(today: day("2026-11-18"), settings: semester.catchUp)
+        #expect(preview.days.first?.packages.first?.nodes.map(\.title) == ["VL 5", "ZÜ 3", "Abgabe 3"])
+        // Verlegt vor die Vorlesung: Gelernt wird trotzdem erst die Vorlesung.
+        exercises.move(exercises.sortedNodes[3], to: day("2026-11-23"), in: context)
+        let moved = semester.catchUpPreview(today: day("2026-11-18"), settings: semester.catchUp)
+        #expect(moved.days.flatMap(\.packages).first { $0.nodes.contains { $0.title == "VL 6" } }?.nodes.map(\.title).prefix(2) == ["VL 6", "ZÜ 4"])
+
+        // Dauer: erst üblich, dann so, wie du selbst einteilst. Vorschläge des Plans zählen nicht.
+        #expect(lectures.estimatedMinutes == 75 && exercises.estimatedMinutes == 45)
+        semester.applyCatchUp(preview, today: day("2026-11-18"), in: context)
+        #expect(exercises.estimatedMinutes == 45 && semester.plan(on: day("2026-11-18")).compactMap(\.share) == [75, 45, 45])
+        for index in 5...8 {
+            semester.place(.candidate(.node(course, exercises.sortedNodes[index])), on: day("2027-01-20"), at: StudyTime(start: TimeOfDay(hour: 8, minute: 0), minutes: 90),
+                           today: day("2026-11-18"), in: context)
+        }
+        #expect(exercises.estimatedMinutes == 75 && lectures.estimatedMinutes == 75)
+    }
+
+    @Test func allTodosAreGroupedLikeTheSidebar() throws {
+        let semester = try importSetup()
+        let turbo = semester.sortedCourses[0]
+        func course(_ name: String, _ order: Int, todos: [String]) -> Course {
+            let course = Course(name: name, colorHex: turbo.colorHex, sortOrder: order)
+            context.insert(course)
+            course.semester = semester
+            for (index, text) in todos.enumerated() {
+                let todo = TodoItem(text: text, sortOrder: index)
+                context.insert(todo)
+                todo.course = course
+            }
+            return course
+        }
+        let fluid = course("Fluid", 1, todos: ["Skript", "Formelsammlung"])
+        _ = course("Leer", 2, todos: [])
+        let thermo = course("Thermo", 3, todos: ["Anmelden"])
+        func groups() -> [String] { semester.todoGroups.map { "\($0.name): " + $0.todos.map(\.text).joined(separator: ", ") } }
+        #expect(groups() == ["Allgemein: Anmelden", "Turbo: FoSa drucken", "Fluid: Skript, Formelsammlung", "Thermo: Anmelden"])
+        // Umsortiert und ausgeblendet wie in der Seitenleiste.
+        fluid.sortOrder = -1
+        thermo.isHidden = true
+        fluid.sortedTodos[0].setDone(true)
+        #expect(groups() == ["Allgemein: Anmelden", "Fluid: Skript, Formelsammlung", "Turbo: FoSa drucken"])
+        #expect(semester.todoGroups[1].open.map(\.text) == ["Formelsammlung"] && semester.todoGroups[1].done.map(\.text) == ["Skript"])
+        // Ohne allgemeine Todos bleibt die Gruppe trotzdem, dort kommt Neues hinzu.
+        semester.sortedGeneralTodos.forEach { $0.remove() }
+        #expect(semester.todoGroups.first?.course == nil && semester.todoGroups.first?.todos.isEmpty == true)
+    }
+
+    @Test func oldAmountsBecomeStudyTime() throws {
+        let (semester, _) = try catchUpSemester()
+        semester.updateCalendarSync { $0.weekdays[2] = StudyTime(start: TimeOfDay(hour: 8, minute: 0), minutes: 45) }
+        semester.catchUpData = Data(#"{"isActive":true,"perDay":3,"weekdayAmounts":{"1":5},"dateAmounts":{"2026-11-12":0},"weekdays":[1,2,3],"bufferDays":7,"freeDays":[]}"#.utf8)
+        #expect(semester.convertLegacyAmounts() && !semester.convertLegacyAmounts())
+        let sync = semester.calendarSync
+        #expect(sync.time(weekday: 2).minutes == 45)   // selbst eingestellt: bleibt
+        #expect(sync.time(weekday: 1).minutes > sync.time(weekday: 3).minutes && (180...240).contains(sync.time(weekday: 3).minutes))
+        #expect(sync.weekdays[4] == nil && semester.catchUp.isActive && semester.catchUp.legacy == nil && !semester.catchUp.learns(on: day("2026-11-12")))
     }
 
     @Test func catchUpEntersMovesAndLeavesTheCalendar() throws {
@@ -968,7 +1059,7 @@ import Testing
         let video3 = course.sortedChannels[1].sortedNodes[2]
         semester.addToPlan(text: "Bib", on: today, in: context)
         semester.addToPlan(node: video3, on: day("2026-11-12"), in: context)
-        semester.catchUp.perDay = 2
+        study(semester, minutes: 150)
         semester.applyCatchUp(semester.catchUpPreview(today: today, settings: semester.catchUp), today: today, in: context)
 
         #expect(semester.catchUp.isActive)
@@ -1079,6 +1170,144 @@ import Testing
         }
     }
 
+    /// Spielt eine Änderung in der Kalender-App durch: letzter Stand, Änderung an den Terminen, Übernahme in den Plan.
+    func editCalendar(of semester: Semester, today: Date, _ change: (inout [CalendarEntry]) -> Void) {
+        let written = semester.calendarEntries(today: today)
+        let snapshot = CalendarSnapshot(calendarID: "", since: today, entries: written)
+        var existing = written
+        change(&existing)
+        let edits = CalendarPlanner.edits(existing: existing, snapshot: snapshot, desired: written, today: today)
+        semester.applyCalendarEdits(edits, snapshot: snapshot, today: today, in: context)
+    }
+
+    func shift(_ entry: inout CalendarEntry, to day: Date, _ hour: Int, minutes: Int) {
+        entry.start = Calendar.semester.date(bySettingHour: hour, minute: 5, second: 0, of: day)!
+        entry.end = entry.start.addingTimeInterval(TimeInterval(minutes * 60))
+    }
+
+    @Test func singleEventsMovedInTheCalendarMoveInThePlan() throws {
+        let (semester, course) = try catchUpSemester()
+        let today = day("2026-11-10")
+        let friday = day("2026-11-13")
+        let videos = course.sortedChannels[1].sortedNodes
+        let items = [2, 3, 4].compactMap { semester.addToPlan(node: videos[$0], on: today, in: context) }
+        items.forEach { $0.isAuto = true }
+        let bib = try #require(semester.addToPlan(text: "Bib", on: friday, in: context))
+        semester.updateCalendarSync { $0.style = .single; $0.setTime(StudyTime(start: TimeOfDay(hour: 14, minute: 0), minutes: 180), on: today) }
+        let before = semester.calendarEntries(today: today)
+
+        // Einen verschoben und verlängert: Er bekommt genau diese Zeit, die anderen bleiben, wo sie waren.
+        editCalendar(of: semester, today: today) { shift(&$0[1], to: today, 20, minutes: 95) }
+        #expect(items[1].studyTime == StudyTime(start: TimeOfDay(hour: 20, minute: 5), minutes: 95) && !items[1].isAuto)
+        #expect(items[0].studyTime?.start.string == "14:00" && items[2].studyTime?.start.string == "16:00" && items[0].isAuto && items[2].isAuto)
+        let after = semester.calendarEntries(today: today)
+        #expect(after.filter { $0.items != before[1].items }.map(\.start) == [before[0], before[2], before[3]].map(\.start))
+
+        // Auf einen anderen Tag, umbenannt (nur eigene Aufgaben) und gelöscht.
+        editCalendar(of: semester, today: today) { entries in
+            shift(&entries[0], to: friday, 9, minutes: 30)
+            entries[0].title = "Quatsch"
+            entries[3].title = "Bibliothek"
+            entries.remove(at: 2)
+        }
+        #expect(items[0].day == friday && items[0].studyTime?.minutes == 30 && items[0].title == "Video 3")
+        #expect(bib.text == "Bibliothek" && bib.day == friday && bib.studyTime == nil)
+        #expect(!items[2].isPresent && videos[4].isOpen)
+
+        // Nichts geändert, nichts passiert.
+        let stand = semester.calendarEntries(today: today)
+        editCalendar(of: semester, today: today) { _ in }
+        #expect(semester.calendarEntries(today: today) == stand)
+
+        // Verteilt der Aufholplan den liegen gebliebenen neu, gilt die Uhrzeit vom alten Tag nicht mehr.
+        semester.addToPlan(node: videos[4], on: today, in: context)?.isAuto = true
+        let auto = try #require(semester.planItem(for: videos[4], on: today))
+        auto.studyTime = StudyTime(start: TimeOfDay(hour: 16, minute: 0), minutes: 60)
+        semester.updateCatchUp { $0.setLearns(false, on: today) }
+        semester.applyCatchUp(semester.catchUpPreview(today: today, settings: semester.catchUp), today: today, in: context)
+        #expect(auto.day > today && auto.studyTime == nil && auto.share == videos[4].channel?.estimatedMinutes)   // neuer Tag, wieder die geschätzte Länge
+    }
+
+    @Test func missedEventDraggedForwardComesBackIntoThePlan() throws {
+        let (semester, _) = try catchUpSemester()
+        let today = day("2026-11-10")
+        let tomorrow = day("2026-11-11")
+        semester.updateCalendarSync { $0.style = .single }
+        study(semester, minutes: 150)
+        semester.applyCatchUp(semester.catchUpPreview(today: today, settings: semester.catchUp), today: today, in: context)
+        let bib = try #require(semester.addToPlan(text: "Bib", on: today, in: context))
+        let old = semester.calendarEntries(today: today)
+        let snapshot = CalendarSnapshot(calendarID: "", since: today, entries: old)
+        let missed = try #require(semester.plan(on: today).first { $0.node != nil })
+        let node = try #require(missed.node)
+
+        // Über Nacht verteilt der Aufholplan neu, dann zieht der Nutzer die Termine von gestern auf Freitag.
+        #expect(semester.refreshCatchUp(today: tomorrow, in: context))
+        var existing = old
+        for index in existing.indices where [missed.calendarKey, bib.calendarKey].contains(existing[index].items.first) { shift(&existing[index], to: day("2026-11-13"), 10, minutes: 50) }
+        let edits = CalendarPlanner.edits(existing: existing, snapshot: snapshot, desired: semester.calendarEntries(today: tomorrow), today: tomorrow)
+        semester.applyCalendarEdits(edits, snapshot: snapshot, today: tomorrow, in: context)
+        let open = semester.allPlanItems.filter { $0.node === node && !$0.isClosed && $0.day >= tomorrow }
+        #expect(open.count == 1 && open[0].day == day("2026-11-13") && open[0].studyTime?.minutes == 50)
+        #expect(missed.isClosed && missed.day == today)   // Der Verlauf von gestern bleibt.
+        #expect(bib.day == day("2026-11-13") && semester.allPlanItems.filter { $0.title == "Bib" }.count == 1)
+    }
+
+    @Test func studyBlocksFollowTheCalendarAndCanSwapDays() throws {
+        let (semester, course) = try catchUpSemester()
+        let today = day("2026-11-10")
+        let (first, second) = (day("2026-11-12"), day("2026-11-13"))
+        let videos = course.sortedChannels[1].sortedNodes
+        semester.addToPlan(node: videos[2], on: first, in: context)
+        semester.addToPlan(text: "Bib", on: first, in: context)
+        semester.addToPlan(node: videos[3], on: second, in: context)
+        semester.updateCalendarSync {
+            $0.setTime(StudyTime(start: TimeOfDay(hour: 9, minute: 0), minutes: 60), on: first)
+            $0.setTime(StudyTime(start: TimeOfDay(hour: 9, minute: 0), minutes: 60), on: second)
+        }
+        editCalendar(of: semester, today: today) { entries in
+            shift(&entries[0], to: second, 18, minutes: 120)
+            shift(&entries[1], to: first, 11, minutes: 45)
+        }
+        #expect(semester.plan(on: second).map(\.title) == ["Video 3", "Bib"] && semester.plan(on: first).map(\.title) == ["Video 4"])
+        #expect(semester.calendarSync.time(on: second) == StudyTime(start: TimeOfDay(hour: 18, minute: 5), minutes: 120))
+        #expect(semester.calendarSync.time(on: first) == StudyTime(start: TimeOfDay(hour: 11, minute: 5), minutes: 45))
+
+        // Nur die Uhrzeit: Der Inhalt gehört weiter dem Aufholplan.
+        semester.plan(on: first)[0].isAuto = true
+        editCalendar(of: semester, today: today) { shift(&$0[0], to: first, 7, minutes: 45) }
+        #expect(semester.plan(on: first)[0].isAuto && semester.calendarSync.time(on: first).start.string == "07:05")
+
+        editCalendar(of: semester, today: today) { _ = $0.removeFirst() }
+        #expect(semester.plan(on: first).isEmpty && videos[3].isOpen && semester.plan(on: second).count == 2)
+
+        // Neu im Kalender angelegt: eine eigene Aufgabe zu dieser Zeit, auch an einem ausgeblendeten Tag.
+        semester.updateCalendarSync { $0.setOff(true, on: first) }
+        let start = Calendar.semester.date(bySettingHour: 17, minute: 10, second: 0, of: first)!
+        let item = try #require(semester.adoptCalendarEvent(title: "Lerngruppe", start: start, end: start.addingTimeInterval(4200), today: today, in: context))
+        let entry = try #require(semester.calendarEntries(today: today).first { $0.key == "sache/\(item.calendarKey)" })
+        #expect(entry.title == "Lerngruppe" && entry.start == start && entry.end == start.addingTimeInterval(4200))
+    }
+
+    @Test func examsAndDeadlinesMoveButAreNeverDeletedFromTheCalendar() throws {
+        let (semester, course) = try catchUpSemester()
+        let today = day("2026-11-10")
+        semester.updateCalendarSync { $0.includesExams = true; $0.includesDeadlines = true }
+        let exam = try #require(semester.allExams.first)
+        let deadline = try #require(course.sortedChannels[2].sortedNodes.first { $0.isOpen && ($0.date ?? .distantPast) >= today })
+        let count = semester.calendarEntries(today: today).count
+        editCalendar(of: semester, today: today) { $0.removeAll() }
+        #expect(semester.calendarEntries(today: today).count == count && exam.isPresent && deadline.isPresent)
+        editCalendar(of: semester, today: today) { entries in
+            for index in entries.indices {
+                let target = day(entries[index].title.hasPrefix("Klausur") ? "2027-02-20" : "2026-11-25")
+                entries[index].start = target
+                entries[index].end = target
+            }
+        }
+        #expect(exam.date == day("2027-02-20") && deadline.date == day("2026-11-25") && deadline.isOpen)
+    }
+
     @Test func placingMovesInsteadOfDoubling() throws {
         let (semester, course) = try catchUpSemester()
         let today = day("2026-11-10")
@@ -1118,20 +1347,25 @@ import Testing
         #expect(semester.calendarSync.time(on: day("2026-11-12")).start.string == "19:00" && !semester.calendarSync.hasOwnTime(on: today))
     }
 
-    @Test func amountsPerDayShapeTheCatchUp() throws {
+    @Test func studyTimePerDayShapesTheCatchUp() throws {
         let (semester, _) = try catchUpSemester()
         let today = day("2026-11-10")   // Dienstag
-        semester.updateCatchUp {
-            $0.perDay = 1
-            $0.setAmount(3, weekday: 6)
-            $0.setAmount(0, on: day("2026-11-11"))
-            $0.setAmount(2, on: day("2026-11-15"))   // Sonntag, sonst frei
+        study(semester, minutes: 75)
+        semester.updateCalendarSync {
+            $0.weekdays[6]?.minutes = 200
+            $0.setTime(StudyTime(start: TimeOfDay(hour: 9, minute: 0), minutes: 160), on: day("2026-11-15"))
         }
+        semester.updateCatchUp {
+            $0.setLearns(false, on: day("2026-11-11"))
+            $0.setLearns(true, on: day("2026-11-15"))   // Sonntag, sonst frei
+        }
+        // Selbst Geplantes nimmt seine Zeit weg.
+        semester.place(.text("Sport"), on: day("2026-11-14"), at: StudyTime(start: TimeOfDay(hour: 18, minute: 0), minutes: 60), today: today, in: context)
         let preview = semester.catchUpPreview(today: today, settings: semester.catchUp)
-        let perDay = Dictionary(grouping: preview.assignments, by: \.day).mapValues(\.count)
-        #expect(perDay[day("2026-11-11")] == nil && perDay[day("2026-11-15")] == 2)
-        #expect(perDay.allSatisfy { $0.value <= semester.catchUp.amount(on: $0.key) })
-        #expect(perDay[day("2026-11-14")] ?? 0 > 1)
+        let perDay = Dictionary(uniqueKeysWithValues: preview.days.map { ($0.day, $0.minutes) })
+        #expect(perDay[day("2026-11-11")] == nil && (perDay[day("2026-11-15")] ?? 0) > 87)
+        #expect(perDay.allSatisfy { Double($0.value) <= Double(semester.calendarSync.time(on: $0.key).minutes) * 1.15 })
+        #expect((75...161).contains(perDay[day("2026-11-14")] ?? 0))
         #expect(preview.unplacedCount == 0)
     }
 
@@ -1142,10 +1376,10 @@ import Testing
             $0.style = .single
             $0.setTime(StudyTime(start: TimeOfDay(hour: 8, minute: 30), minutes: 45), on: day("2026-11-10"))
         }
-        semester.updateCatchUp { $0.setAmount(5, on: day("2026-11-10")) }
+        semester.updateCatchUp { $0.setLearns(false, on: day("2026-11-10")) }
         let data = try BackupCodec.encode(BackupMapper.export([semester]))
         let copy = try #require(try BackupMapper.importFile(try BackupCodec.decode(data), into: context, replacing: true).first)
-        #expect(copy.calendarSync == semester.calendarSync && copy.catchUp.amount(on: day("2026-11-10")) == 5)
+        #expect(copy.calendarSync == semester.calendarSync && !copy.catchUp.learns(on: day("2026-11-10")))
         #expect(Semester.undoFields.contains { $0.get(copy) == AnyHashable(copy.calendarSyncData) })
         // Der Schlüssel eines Termins übersteht den Weg durch die Adresse.
         #expect(CalendarSync.url(for: "termin/2026-11-20/FristÜbung2")?.absoluteString.hasPrefix("semesterprogress://termin/") == true)
@@ -1176,7 +1410,7 @@ import Testing
         let backup = AutoBackup(folder: folder)
         course.sortedChannels[0].sortedNodes[1].setDone(true)
         course.sortedChannels[0].sortedNodes[2].skip()
-        semester.catchUp.perDay = 4
+        semester.catchUp.bufferDays = 4
         let doneAt = try #require(course.sortedChannels[0].sortedNodes[1].doneAt)
 
         #expect(backup.runIfNeeded(context, today: day("2026-12-01")))
@@ -1191,7 +1425,7 @@ import Testing
         course.remove()
         try backup.restore(backup.files[0], into: context)
         let restored = try #require(context.liveSemesters().first)
-        #expect(context.liveSemesters().count == 1 && restored.catchUp.perDay == 4)
+        #expect(context.liveSemesters().count == 1 && restored.catchUp.bufferDays == 4)
         // Der Stand direkt davor liegt daneben und zählt nicht zu den 14.
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         #expect(names.filter { $0.hasPrefix("Vor dem Wiederherstellen") }.count == 1 && backup.files.count == 14)

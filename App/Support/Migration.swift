@@ -17,6 +17,7 @@ enum Migration {
         changed = purgeRemoved(in: context) || changed
         changed = clearImportedCompletionDates(in: context) || changed
         changed = settleMovedDates(in: context) || changed
+        for semester in (try? context.fetch(FetchDescriptor<Semester>())) ?? [] { changed = semester.convertLegacyAmounts() || changed }
         if changed { try? context.save() }
     }
 

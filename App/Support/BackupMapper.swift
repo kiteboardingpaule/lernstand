@@ -182,6 +182,7 @@ enum BackupMapper {
         }
 
         importPlan(dto.plan ?? [], into: semester, context: context)
+        semester.convertLegacyAmounts()   // Sicherungen bis Version 32
         return semester
     }
 

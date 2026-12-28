@@ -100,6 +100,13 @@ extension Semester {
 
     var nextCourseSortOrder: Int { (sortedCourses.last?.sortOrder ?? -1) + 1 }
 
+    /// Alle Todos auf einen Blick: erst die allgemeinen, dann die der Fächer in der Reihenfolge der Seitenleiste.
+    /// Ausgeblendete Fächer und solche ohne Todos fehlen.
+    var todoGroups: [TodoGroup] {
+        [TodoGroup(course: nil, todos: sortedGeneralTodos)]
+            + visibleCourses.map { TodoGroup(course: $0, todos: $0.sortedTodos) }.filter { !$0.todos.isEmpty }
+    }
+
     /// Neues Todo unter „Allgemein“, ans Ende der Liste.
     func addGeneralTodo(_ text: String, in context: ModelContext) {
         let todo = TodoItem(text: text, sortOrder: (sortedGeneralTodos.last?.sortOrder ?? -1) + 1)
@@ -555,4 +562,15 @@ extension Course {
         let visible = visibleChannels
         return visible.filter { $0.kind == .deadlines } + visible.filter { $0.kind != .deadlines }
     }
+}
+
+/// Todos eines Fachs oder, ohne Fach, die allgemeinen.
+struct TodoGroup: Identifiable {
+    let course: Course?
+    let todos: [TodoItem]
+
+    var id: PersistentIdentifier? { course?.persistentModelID }
+    var name: String { course?.name ?? "Allgemein" }
+    var open: [TodoItem] { todos.filter { !$0.isDone } }
+    var done: [TodoItem] { todos.filter(\.isDone) }
 }

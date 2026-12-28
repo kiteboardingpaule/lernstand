@@ -17,12 +17,12 @@ extension Semester {
         var marks: [CalendarMark] = []
         if settings.includesExams {
             marks += allExams.filter { $0.date >= today && !($0.liveCourse?.isHidden ?? false) }
-                .map { CalendarMark(title: "Klausur: \($0.title)" + ($0.isTentative ? " (voraussichtlich)" : ""), day: $0.date, notes: $0.note) }
+                .map(\.calendarMark)
         }
         if settings.includesDeadlines {
             marks += visibleCourses.flatMap { course in
                 course.visibleChannels.flatMap(\.sortedNodes).filter { $0.isDeadline && $0.isOpen && ($0.date ?? .distantPast) >= today }
-                    .map { CalendarMark(title: "Frist: \(course.displayShortName) \($0.title)", day: $0.date!, time: $0.time, notes: $0.trimmedTopic ?? "") }
+                    .compactMap { $0.calendarMark(in: course) }
             }
         }
         return CalendarPlanner.entries(for: days, marks: marks, settings: settings)
@@ -141,6 +141,19 @@ extension Semester {
             case .todo(let todo): return item.todo === todo
             }
         }.min { $0.day < $1.day }
+    }
+}
+
+extension Exam {
+    var calendarMark: CalendarMark {
+        CalendarMark(title: "Klausur: \(title)" + (isTentative ? " (voraussichtlich)" : ""), day: date, notes: note)
+    }
+}
+
+extension Node {
+    /// Frist im Kalender; `nil` ohne Datum.
+    func calendarMark(in course: Course) -> CalendarMark? {
+        date.map { CalendarMark(title: "Frist: \(course.displayShortName) \(title)", day: $0, time: time, notes: trimmedTopic ?? "") }
     }
 }
 

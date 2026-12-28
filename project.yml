@@ -31,8 +31,8 @@ targets:
         PRODUCT_NAME: Semester Progress
         PRODUCT_MODULE_NAME: SemesterProgress
         PRODUCT_BUNDLE_IDENTIFIER: local.paul.SemesterProgress
-        MARKETING_VERSION: "32"
-        CURRENT_PROJECT_VERSION: "32"
+        MARKETING_VERSION: "34"
+        CURRENT_PROJECT_VERSION: "34"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Semester Progress
         INFOPLIST_KEY_CFBundleDevelopmentRegion: de

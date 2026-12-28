@@ -180,24 +180,24 @@ import Testing
         #expect(CalendarPlanner.lanes([]).isEmpty)
     }
 
-    @Test func ownAmountsPerWeekdayAndDate() {
-        var settings = CatchUpSettings()   // 3 am Tag, Mo–Sa
-        settings.setAmount(5, weekday: 6)
-        settings.setAmount(0, on: day("2027-01-13"))
-        settings.setAmount(2, on: day("2027-01-17"))   // Sonntag, sonst frei
-        #expect(settings.amount(on: day("2027-01-12")) == 3 && settings.amount(on: day("2027-01-12"), perDay: 7) == 7)
-        #expect(settings.amount(on: day("2027-01-16")) == 5 && settings.amount(on: day("2027-01-16"), perDay: 7) == 5)
-        #expect(settings.amount(on: day("2027-01-13")) == 0 && settings.amount(on: day("2027-01-17")) == 2)
-        #expect(settings.amount(on: day("2027-01-24")) == 0)
-        settings.setAmount(3, on: day("2027-01-13"))
-        #expect(!settings.hasOwnAmount(on: day("2027-01-13")))
+    @Test func singleDaysOverrideWeekdaysAndFreeTime() {
+        var settings = CatchUpSettings()   // Mo–Sa
+        settings.setLearns(false, on: day("2027-01-13"))
+        settings.setLearns(true, on: day("2027-01-17"))   // Sonntag, sonst frei
+        #expect(settings.learns(on: day("2027-01-12")) && !settings.learns(on: day("2027-01-13")))
+        #expect(settings.learns(on: day("2027-01-17")) && !settings.learns(on: day("2027-01-24")))
+        settings.setLearns(true, on: day("2027-01-13"))
+        #expect(!settings.hasOwnChoice(on: day("2027-01-13")))   // gilt ohnehin
+        // Lange Lernzeiten beginnen früher, statt über Mitternacht zu laufen.
+        #expect(StudyTime(start: TimeOfDay(hour: 16, minute: 0), minutes: 480).endingBy(23 * 60).start.string == "15:00")
+        #expect(StudyTime(start: TimeOfDay(hour: 16, minute: 0), minutes: 120).endingBy(23 * 60).start.string == "16:00")
     }
 
     @Test func settingsFromOlderVersionsStayReadable() throws {
         // So schreibt v25 den Aufholplan, ohne die Mengen pro Tag.
         let old = #"{"isActive":false,"lastRun":819586800,"freeDays":[{"end":820105200,"start":819759600}],"perDay":4,"weekdays":[7,6,4,1,3],"bufferDays":7}"#
         let settings = try JSONDecoder().decode(CatchUpSettings.self, from: Data(old.utf8))
-        #expect(settings.perDay == 4 && settings.weekdays == [1, 3, 4, 6, 7] && settings.freeDays.count == 1 && settings.weekdayAmounts.isEmpty)
+        #expect(settings.legacy?.perDay == 4 && settings.weekdays == [1, 3, 4, 6, 7] && settings.freeDays.count == 1 && settings.legacy?.weekdays.isEmpty == true)
         let sync = try JSONDecoder().decode(CalendarSyncSettings.self, from: Data("{}".utf8))
         #expect(sync == CalendarSyncSettings())
         var full = CalendarSyncSettings()

@@ -79,7 +79,7 @@ struct SteadyStepper: View {
     }
 }
 
-/// Montag bis Sonntag: Lerntag, Menge und Lernzeit, jede Zeile für sich.
+/// Montag bis Sonntag: Lerntag und Lernzeit, jede Zeile für sich.
 struct WeekdayPlanTable: View {
     let semester: Semester
 
@@ -93,8 +93,8 @@ struct WeekdayPlanTable: View {
         Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 7) {
             GridRow {
                 Text("Lerntag")
-                Text("Menge").help("So viel verteilt der Aufholplan auf den Tag")
-                Text("Lernzeit").help("Wann der Termin im Kalender steht")
+                Text("Lernzeit").help("So viel verteilt der Aufholplan auf den Tag, und dann steht es im Kalender")
+                Text("Dauer")
             }
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -109,26 +109,24 @@ struct WeekdayPlanTable: View {
                     // Mindestens ein Tag muss bleiben.
                     .disabled(plan.weekdays == [weekday])
 
-                    // Bleibt auch an freien Tagen stehen, damit die Zeilen nicht springen.
-                    SteadyStepper(label: "Menge am \(Self.name(weekday))", value: Binding(
-                        get: { plan.amount(weekday: weekday) },
-                        set: { value in semester.updateCatchUp { $0.setAmount(value, weekday: weekday) } }
-                    ), range: 1...Semester.maxPerDay, isStrong: plan.weekdayAmounts[weekday] != nil)
-                    .help(plan.weekdayAmounts[weekday] == nil ? "Wie die allgemeine Menge" : "Eigene Menge für diesen Wochentag")
-                    .disabled(!isWorkday)
-                    .opacity(isWorkday ? 1 : 0.35)
-
                     TimeRangeFields(time: Binding(
                         get: { sync.time(weekday: weekday) },
                         set: { value in semester.updateCalendarSync { $0.weekdays[weekday] = value } }
                     ))
+                    // Freie Tage bleiben stehen, nur blasser, damit die Zeilen nicht springen.
+                    .opacity(isWorkday ? 1 : 0.35)
+
+                    Text(DayFormat.duration(minutes: sync.time(weekday: weekday).minutes))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .opacity(isWorkday ? 1 : 0.35)
                 }
             }
         }
     }
 }
 
-/// Ein einzelner Tag: Lernzeit und Menge, abweichend vom Wochentag.
+/// Ein einzelner Tag: Lernzeit und ob gelernt wird, abweichend vom Wochentag.
 struct DayStudySettings: View {
     let semester: Semester
     let day: Date
@@ -140,16 +138,15 @@ struct DayStudySettings: View {
         let sync = semester.calendarSync
         let plan = semester.catchUp
         let time = sync.time(on: day)
-        let amount = plan.amount(on: day)
         VStack(alignment: .leading, spacing: 10) {
             row("Lernzeit", isOwn: sync.hasOwnTime(on: day), reset: { set(nil) }) {
                 TimeRangeFields(time: Binding(get: { time }, set: { set($0) }))
                     .disabled(sync.style == .allDay)
             }
-            row("Aufholplan", isOwn: plan.hasOwnAmount(on: day), reset: { semester.updateCatchUp { $0.setAmount(nil, on: day) } }) {
-                SteadyStepper(label: "Menge an diesem Tag", value: Binding(get: { amount }, set: { value in semester.updateCatchUp { $0.setAmount(value, on: day) } }),
-                              range: 0...Semester.maxPerDay, suffix: amount == 1 ? "Sache" : "Sachen")
-                    .help("So viel verteilt der Aufholplan auf diesen Tag, selbst Geplantes zählt mit")
+            row("Aufholplan", isOwn: plan.hasOwnChoice(on: day), reset: { semester.updateCatchUp { $0.setLearns(nil, on: day) } }) {
+                Toggle("Diesen Tag füllen", isOn: Binding(get: { plan.learns(on: day) }, set: { isOn in semester.updateCatchUp { $0.setLearns(isOn, on: day) } }))
+                    .toggleStyle(.checkbox)
+                    .help("Der Aufholplan füllt die Lernzeit des Tags. Selbst Geplantes zählt mit.")
             }
             Toggle("Diesen Tag im Kalender zeigen", isOn: Binding(get: { !sync.isOff(day) }, set: { isOn in semester.updateCalendarSync { $0.setOff(!isOn, on: day) } }))
                 .toggleStyle(.checkbox)
@@ -229,7 +226,7 @@ struct CalendarSyncForm: View {
                 Toggle("Lernzeiten in den Kalender eintragen", isOn: Binding(get: { settings.isEnabled }, set: setEnabled))
                 if settings.isEnabled || sync.permission != .granted { status(sync, settings: settings) }
             } footer: {
-                Text("Die App legt einen eigenen Kalender „\(CalendarSync.calendarName)“ an und hält ihn aktuell: Zieht etwas im Plan um, zieht der Termin mit; fällt es weg, verschwindet er. Deine anderen Kalender werden nur gelesen. Es gilt der Plan in der App: Was du in der Kalender-App an diesen Terminen änderst, stellt sie wieder zurück.")
+                Text("Die App legt einen eigenen Kalender „\(CalendarSync.calendarName)“ an und hält ihn aktuell: Zieht etwas im Plan um, zieht der Termin mit; fällt es weg, verschwindet er. Umgekehrt genauso: Was du dort in der Kalender-App verschiebst, verlängerst, löschst oder neu anlegst, übernimmt der Plan. Deine anderen Kalender werden nur gelesen.")
             }
 
             Section("Wochentage") {
@@ -255,7 +252,7 @@ struct CalendarSyncForm: View {
                 Text(styleNote(settings.style))
             }
 
-            let own = Set(settings.dates.keys).union(settings.offDates).union(semester.catchUp.dateAmounts.keys)
+            let own = Set(settings.dates.keys).union(settings.offDates).union(semester.catchUp.dateChoices.keys)
                 .compactMap { BackupCodec.day(from: $0) }.filter { $0 >= Calendar.semester.startOfDay(for: today) }.sorted()
             if !own.isEmpty {
                 Section("Einzelne Tage") {
@@ -332,13 +329,13 @@ struct CalendarSyncForm: View {
             let time = settings.time(on: day)
             parts.append("\(time.start.string), \(DayFormat.duration(minutes: time.minutes))")
         }
-        if semester.catchUp.hasOwnAmount(on: day) { parts.append("Menge \(semester.catchUp.amount(on: day))") }
+        if semester.catchUp.hasOwnChoice(on: day) { parts.append(semester.catchUp.learns(on: day) ? "Lerntag" : "lernfrei") }
         return parts.joined(separator: " · ")
     }
 
     private func reset(_ day: Date) {
         semester.updateCalendarSync { $0.setTime(nil, on: day); $0.setOff(false, on: day) }
-        semester.updateCatchUp { $0.setAmount(nil, on: day) }
+        semester.updateCatchUp { $0.setLearns(nil, on: day) }
     }
 }
 

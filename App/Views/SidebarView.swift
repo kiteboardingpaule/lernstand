@@ -38,9 +38,8 @@ struct SidebarView: View {
             Label("Aufholplan", systemImage: "flag.checkered")
                 .tag(SidebarItem.catchUp)
 
-            let openGeneral = semester.sortedGeneralTodos.filter { !$0.isDone }.count
-            Label("Allgemein", systemImage: "checklist")
-                .badge(openGeneral)
+            Label("Todos", systemImage: "checklist")
+                .badge(semester.todoGroups.reduce(0) { $0 + $1.open.count })
                 .tag(SidebarItem.general)
 
             Section("Fächer") {

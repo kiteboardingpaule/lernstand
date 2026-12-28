@@ -24,7 +24,9 @@ struct CalendarEvent: Identifiable, Equatable {
 
 /// Schreibt die Lernzeiten in einen eigenen Kalender mit dem Namen der App und zeigt die übrigen Termine an.
 ///
-/// Der Plan in der App gilt: Nach jeder Änderung wird der Kalender ab heute damit verglichen und angepasst.
+/// Der Abgleich geht in beide Richtungen: Zuerst kommt in den Plan, was der Nutzer im Kalender geändert hat
+/// (`CalendarImport.swift`), danach wird der Kalender ab heute mit dem Plan verglichen und angepasst.
+/// Wer von beiden sich geändert hat, zeigt der Vergleich mit dem zuletzt eingetragenen Stand (`CalendarSnapshot`).
 /// Angefasst werden nur Termine, die die App selbst angelegt hat. Erkannt werden sie an ihrer Adresse
 /// (`semesterprogress://…`), denn die Kennungen von EventKit ändern sich beim Abgleich mit iCloud.
 @MainActor
@@ -64,6 +66,9 @@ final class CalendarSync {
     /// Es stehen womöglich Termine der App im Kalender; nach dem Ausschalten sind sie zu entfernen.
     private static let hasEntriesKey = "calendarHasEntries"
     private static let hiddenKey = "hiddenCalendars"
+    private static let snapshotKey = "calendarSnapshot"
+    /// So lange ruht ein neu angelegter Termin, bevor die App ihn übernimmt: Vielleicht wird der Titel noch getippt.
+    private static let settleTime: TimeInterval = 20
 
     /// „Semester Progress“, in der Beta entsprechend anders, damit sich beide nicht in die Quere kommen.
     nonisolated static var calendarName: String {
@@ -138,11 +143,11 @@ final class CalendarSync {
     }
 
     /// Kurz warten, damit mehrere Änderungen nacheinander nur einen Durchgang auslösen.
-    func schedule() {
+    func schedule(after delay: TimeInterval = 1.5) {
         guard context != nil, permission == .granted else { return }
         pending?.cancel()
         pending = Task {
-            try? await Task.sleep(for: .seconds(1.5))
+            try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
             sync()
         }
@@ -162,8 +167,16 @@ final class CalendarSync {
                 UserDefaults.standard.set(false, forKey: Self.hasEntriesKey)
                 return
             }
+            let start = Calendar.semester.startOfDay(for: today)
+            var snapshot = storedSnapshot(for: calendar)
+            var recheck: TimeInterval?
+            if isEnabled, let semester, let known = snapshot {
+                (snapshot, recheck) = try takeOver(from: calendar, into: semester, snapshot: known, today: start, context: context)
+            }
             let desired = isEnabled ? semester?.calendarEntries(today: today) ?? [] : []
-            try apply(desired, to: calendar, from: Calendar.semester.startOfDay(for: today))
+            try apply(desired, to: calendar, from: start, snapshot: snapshot)
+            store(isEnabled ? (snapshot ?? CalendarSnapshot(calendarID: calendar.calendarIdentifier, since: .now)).updated(with: desired, today: start) : nil)
+            if let recheck { schedule(after: recheck) }
             UserDefaults.standard.set(isEnabled, forKey: Self.hasEntriesKey)
             if isEnabled {
                 account = calendar.source.title
@@ -182,18 +195,115 @@ final class CalendarSync {
         }
     }
 
-    private func apply(_ desired: [CalendarEntry], to calendar: EKCalendar, from today: Date) throws {
-        let end = max(desired.map(\.end).max() ?? today, today).addingTimeInterval(400 * 86400)
-        let events = store.events(matching: store.predicateForEvents(withStart: today, end: end, calendars: [calendar]))
-        let existing = events.compactMap { event -> (id: EKEvent, entry: CalendarEntry)? in
-            guard let key = Self.key(of: event), event.startDate >= today else { return nil }
-            let alarm = event.alarms?.first.map { Int((-$0.relativeOffset / 60).rounded()) }
-            return (event, CalendarEntry(key: key, title: event.title ?? "", notes: event.notes ?? "", start: event.startDate, end: event.endDate,
-                                         isAllDay: event.isAllDay, alarmMinutes: alarm))
+    // MARK: Aus dem Kalender in den Plan
+
+    private func storedSnapshot(for calendar: EKCalendar) -> CalendarSnapshot? {
+        guard let data = UserDefaults.standard.data(forKey: Self.snapshotKey),
+              let snapshot = try? JSONDecoder().decode(CalendarSnapshot.self, from: data),
+              snapshot.calendarID == calendar.calendarIdentifier else { return nil }
+        return snapshot
+    }
+
+    private func store(_ snapshot: CalendarSnapshot?) {
+        UserDefaults.standard.set(snapshot.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.snapshotKey)
+    }
+
+    /// Übernimmt, was der Nutzer geändert oder neu angelegt hat. Zurück kommen der ergänzte Stand und, falls ein neuer Termin
+    /// noch zu frisch ist, wann noch einmal nachzusehen ist.
+    private func takeOver(from calendar: EKCalendar, into semester: Semester, snapshot: CalendarSnapshot, today: Date,
+                          context: ModelContext) throws -> (CalendarSnapshot, TimeInterval?) {
+        var snapshot = snapshot
+        let events = self.events(in: [calendar], around: today)
+        let desired = semester.calendarEntries(today: today)
+        var edits = CalendarPlanner.edits(existing: events.compactMap(Self.entry(of:)), snapshot: snapshot, desired: desired, today: today)
+        if edits.contains(where: \.isDeleted) {
+            // In einen anderen Kalender verschoben ist nicht gelöscht.
+            let elsewhere = Set(self.events(in: store.calendars(for: .event).filter { $0.calendarIdentifier != calendar.calendarIdentifier }, around: today).compactMap(Self.key(of:)))
+            edits.removeAll { $0.isDeleted && elsewhere.contains($0.base.key) }
+        }
+        semester.applyCalendarEdits(edits, snapshot: snapshot, today: today, in: context)
+
+        var recheck: TimeInterval?
+        var adopted: [(event: EKEvent, item: PlanItem)] = []
+        for event in events where Self.isNew(event, since: snapshot.since, today: today) {
+            let age = Date.now.timeIntervalSince(event.lastModifiedDate ?? .distantPast)
+            if age >= 0, age < Self.settleTime {
+                recheck = max(recheck ?? 0, Self.settleTime - age + 0.5)
+                continue
+            }
+            guard let item = semester.adoptCalendarEvent(title: event.title, start: event.startDate, end: event.endDate, today: today, in: context) else { continue }
+            adopted.append((event, item))
+        }
+        guard !edits.isEmpty || !adopted.isEmpty else { return (snapshot, recheck) }
+        do {
+            for (event, item) in adopted {
+                event.url = Self.url(for: "sache/\(item.calendarKey)")
+                try store.save(event, span: .thisEvent, commit: false)
+            }
+            if !adopted.isEmpty { try store.commit() }
+        } catch {
+            // Ohne die Adresse am Termin entstünde die Aufgabe beim nächsten Durchgang noch einmal.
+            for (_, item) in adopted { item.remove() }
+            throw error
+        }
+        // Notiz und Erinnerung des neuen Termins hat der Nutzer gesetzt, sie sollen stehen bleiben.
+        let keys = Set(adopted.map { "sache/\($0.item.calendarKey)" })
+        snapshot = snapshot.adding(semester.calendarEntries(today: today).filter { keys.contains($0.key) })
+        // Vor dem Zurückschreiben sichern: Ginge die Änderung danach verloren, sähe der alte Plan wie eine neue Änderung aus.
+        try context.save()
+        return (snapshot, recheck)
+    }
+
+    /// Vom Nutzer im Kalender der App angelegt. Serien, Einladungen, Ganztägiges und Termine mit eigenem Link bleiben, wie sie sind.
+    private static func isNew(_ event: EKEvent, since: Date, today: Date) -> Bool {
+        guard event.url == nil, !event.isAllDay, !event.hasRecurrenceRules, !event.hasAttendees, event.startDate >= today,
+              let created = event.creationDate, created > since else { return false }
+        return !(event.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func events(in calendars: [EKCalendar], around today: Date) -> [EKEvent] {
+        guard !calendars.isEmpty else { return [] }   // Ohne Kalender sucht EventKit in allen.
+        let range = store.predicateForEvents(withStart: today.addingTimeInterval(-400 * 86400), end: today.addingTimeInterval(800 * 86400), calendars: calendars)
+        return store.events(matching: range)
+    }
+
+    private static func entry(of event: EKEvent) -> CalendarEntry? {
+        guard let key = key(of: event) else { return nil }
+        return CalendarEntry(key: key, title: event.title ?? "", notes: event.notes ?? "", start: event.startDate, end: event.endDate,
+                             isAllDay: event.isAllDay, alarmMinutes: alarmMinutes(of: event))
+    }
+
+    private static func alarmMinutes(of event: EKEvent) -> Int? {
+        event.alarms?.first.map { Int((-$0.relativeOffset / 60).rounded()) }
+    }
+
+    // MARK: Aus dem Plan in den Kalender
+
+    private func apply(_ desired: [CalendarEntry], to calendar: EKCalendar, from today: Date, snapshot: CalendarSnapshot?) throws {
+        let wanted = Set(desired.map(\.key))
+        var existing = events(in: [calendar], around: today).compactMap { event -> (id: EKEvent, entry: CalendarEntry)? in
+            guard let entry = Self.entry(of: event) else { return nil }
+            if event.startDate >= today { return (event, entry) }
+            // Vergangenes bleibt stehen, außer der Nutzer hat etwas Kommendes dorthin gezogen: Das kommt zurück.
+            guard wanted.contains(entry.key), let base = snapshot?.entries[entry.key], base.start >= today else { return nil }
+            return (event, entry)
+        }
+        var desired = desired
+        if let snapshot {
+            let renames = CalendarPlanner.renames(existing: Set(existing.map(\.entry.key)), snapshot: snapshot, desired: desired)
+            for index in existing.indices { existing[index].entry.key = renames[existing[index].entry.key] ?? existing[index].entry.key }
+            desired = CalendarPlanner.keepingOwnDetails(desired, existing: existing.map(\.entry), snapshot: snapshot.renaming(renames))
         }
         let changes = CalendarPlanner.changes(existing: existing, desired: desired)
-        guard !changes.isEmpty else { return }
+        // Ein neuer Schlüssel zählt auch dann, wenn sonst alles gleich geblieben ist.
+        let deleted = Set(changes.delete)
+        let rekeyed = existing.filter { !deleted.contains($0.id) && Self.key(of: $0.id) != $0.entry.key }
+        guard !changes.isEmpty || !rekeyed.isEmpty else { return }
         for event in changes.delete { try store.remove(event, span: .thisEvent, commit: false) }
+        for (event, entry) in rekeyed {
+            event.url = Self.url(for: entry.key)
+            try store.save(event, span: .thisEvent, commit: false)
+        }
         for (event, entry) in changes.update { try write(entry, to: event) }
         for entry in changes.create {
             let event = EKEvent(eventStore: store)
@@ -212,7 +322,9 @@ final class CalendarSync {
         event.timeZone = entry.isAllDay ? nil : .current
         event.startDate = entry.start
         event.endDate = entry.end
-        event.alarms = entry.alarmMinutes.map { [EKAlarm(relativeOffset: TimeInterval(-$0 * 60))] }
+        if Self.alarmMinutes(of: event) != entry.alarmMinutes {
+            event.alarms = entry.alarmMinutes.map { [EKAlarm(relativeOffset: TimeInterval(-$0 * 60))] }
+        }
         try store.save(event, span: .thisEvent, commit: false)
     }
 

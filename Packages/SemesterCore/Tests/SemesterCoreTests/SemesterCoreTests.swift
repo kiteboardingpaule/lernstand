@@ -557,64 +557,125 @@ func slotStrings(_ slots: [ScheduledSlot?]) -> [String] {
 }
 
 @Suite struct CatchUpTests {
-    func days(_ start: String, _ count: Int, slots: Int = 1) -> [(day: Date, slots: Int)] {
-        (0..<count).map { (calendar.date(byAdding: .day, value: $0, to: day(start))!, slots) }
+    func days(_ start: String, _ count: Int, minutes: Int = 60) -> [(day: Date, minutes: Int)] {
+        (0..<count).map { (calendar.date(byAdding: .day, value: $0, to: day(start))!, minutes) }
     }
 
-    func task(_ group: Int, from earliest: String = "2026-12-01", due: String, latest: String? = nil, deadline: Bool = false) -> CatchUpTask {
-        CatchUpTask(group: group, earliest: day(earliest), due: day(due), latest: day(latest ?? due), isDeadline: deadline)
+    func task(_ group: Int, _ package: Int, _ minutes: Int = 60, from earliest: String = "2026-12-01", due: String, latest: String? = nil, deadline: Bool = false, current: String? = nil) -> CatchUpTask {
+        CatchUpTask(group: group, package: package, minutes: minutes, earliest: day(earliest), due: day(due), latest: day(latest ?? due), isDeadline: deadline, current: current.map(day))
     }
 
-    @Test func keepsOrderCapacityAndDueDates() {
-        // Fach 0: 4 Sachen bis 4.12., Fach 1: 4 Sachen bis 12.12.; 2 Plätze am Tag.
-        let tasks = (0..<4).map { _ in task(0, due: "2026-12-04") } + (0..<4).map { _ in task(1, due: "2026-12-12") }
-        let result = CatchUpPlanner.plan(tasks: tasks, capacity: days("2026-12-01", 12, slots: 2), calendar: calendar)
-        #expect(result.fitsCompletely && result.days.count == 8)
-        #expect((0..<4).allSatisfy { result.days[$0]! <= day("2026-12-04") })
-        #expect((0..<3).allSatisfy { result.days[$0]! <= result.days[$0 + 1]! } && (4..<7).allSatisfy { result.days[$0]! <= result.days[$0 + 1]! })
-        #expect(Dictionary(grouping: result.days.values, by: { $0 }).values.allSatisfy { $0.count <= 2 })
+    func plan(_ tasks: [CatchUpTask], _ capacity: [(day: Date, minutes: Int)], last: [Int: Date] = [:]) -> CatchUpResult {
+        CatchUpPlanner.plan(tasks: tasks, capacity: capacity, lastStudied: last, calendar: calendar)
     }
 
-    @Test func mixesCoursesInsteadOfOneBlock() {
-        // Gleich viel zu tun, eine Klausur etwas früher: Das spätere Fach bleibt nicht wochenlang liegen.
-        let tasks = (0..<10).map { _ in task(0, due: "2026-12-20") } + (0..<10).map { _ in task(1, due: "2026-12-24") }
-        let result = CatchUpPlanner.plan(tasks: tasks, capacity: days("2026-12-01", 24), calendar: calendar)
-        #expect(result.fitsCompletely)
-        #expect((10..<20).contains { result.days[$0]! <= day("2026-12-05") })
+    @Test func packagesStayTogetherAndCoursesTakeTurns() {
+        // Vier Fächer mit je vier Paketen aus Vorlesung (60) und Übung (45), 4 Stunden am Tag.
+        let tasks = (0..<4).flatMap { group in (1...4).flatMap { [task(group, $0, 60, due: "2026-12-20"), task(group, $0, 45, due: "2026-12-20")] } }
+        let result = plan(tasks, days("2026-12-01", 20, minutes: 240))
+        #expect(result.fitsCompletely && result.days.count == 32)
+        for index in stride(from: 0, to: 32, by: 2) { #expect(result.days[index] == result.days[index + 1]) }
+        let perDay = Dictionary(grouping: result.days.keys, by: { result.days[$0]! })
+        #expect(perDay.values.allSatisfy { indices in indices.reduce(0) { $0 + tasks[$1].minutes } <= 276 && Set(indices.map { tasks[$0].group }).count <= 2 })
+        // Nach zwei Tagen war jedes Fach einmal dran, und in jedem Fach stimmt die Reihenfolge.
+        #expect(Set(result.order.prefix(8).map { tasks[$0].group }) == [0, 1, 2, 3])
+        for group in 0..<4 { #expect(result.order.filter { tasks[$0].group == group } == Array(group * 8..<(group * 8 + 8))) }
+    }
+
+    @Test func shortThingsFillADayAndLongOnesTakeIt() {
+        let tasks = (1...6).map { task(0, $0, 15, due: "2026-12-20") } + [task(1, 1, 200, due: "2026-12-20")]
+        let result = plan(tasks, days("2026-12-01", 10, minutes: 90))
+        #expect(result.fitsCompletely && Set((0..<6).map { result.days[$0]! }).count == 1)
+        #expect(!(0..<6).contains { result.days[$0] == result.days[6] })   // länger als jeder Tag: bekommt einen für sich
+    }
+
+    @Test func aSlightlyLongPackageIsNotSplit() {
+        // 65 + 45 in 100 Minuten: passt mit der Toleranz ganz, also bleibt es zusammen.
+        let result = plan([task(0, 1, 65, due: "2026-12-20"), task(0, 1, 45, due: "2026-12-20")], days("2026-12-01", 10, minutes: 100))
+        #expect(result.days[0] == day("2026-12-01") && result.days[1] == day("2026-12-01"))
+    }
+
+    @Test func whoWasNotStudiedForLongComesFirst() {
+        let tasks = (0..<3).flatMap { group in (1...3).map { task(group, $0, due: "2026-12-20") } }
+        let result = plan(tasks, days("2026-12-01", 15), last: [0: day("2026-11-30"), 1: day("2026-11-24"), 2: day("2026-11-29")])
+        #expect(result.order.prefix(3).map { tasks[$0].group } == [1, 2, 0])
     }
 
     @Test func respectsWhenTheLectureHappens() {
-        let tasks = [task(0, from: "2026-12-05", due: "2026-12-10"), task(0, due: "2026-12-10")]
-        let result = CatchUpPlanner.plan(tasks: tasks, capacity: days("2026-12-01", 10), calendar: calendar)
-        #expect(result.days[0] == day("2026-12-05") && result.days[1] == day("2026-12-01"))
+        // Die Übung vom Freitag zieht das Paket nach hinten, das nächste Fach füllt die Lücke.
+        let tasks = [task(0, 1, due: "2026-12-14"), task(0, 1, from: "2026-12-04", due: "2026-12-14"), task(1, 1, due: "2026-12-14")]
+        let result = plan(tasks, days("2026-12-01", 10, minutes: 120))
+        #expect(result.days[0] == day("2026-12-04") && result.days[1] == day("2026-12-04") && result.days[2] == day("2026-12-01"))
     }
 
-    @Test func deadlinesComeFirstWithLeadTime() {
-        let tasks = [task(0, due: "2026-12-10"), task(1, due: "2026-12-06", deadline: true), task(1, due: "2026-12-01", deadline: true)]
-        let result = CatchUpPlanner.plan(tasks: tasks, capacity: days("2026-12-01", 10), calendar: calendar)
-        #expect(result.days[1] == day("2026-12-04"))   // zwei Tage vorher
-        #expect(result.days[2] == day("2026-12-01"))   // heute fällig: noch heute
-        #expect(result.days[0] == day("2026-12-02"))
-        // Abgelaufene Abgabe ohne möglichen Tag
-        let late = CatchUpPlanner.plan(tasks: [task(0, due: "2026-11-20", deadline: true)], capacity: days("2026-12-01", 5), calendar: calendar)
-        #expect(late.unplaced == [0])
+    @Test func deadlinesPullTheirPackageForward() {
+        // Abgabe 2 am 5.12. braucht Vorlesung 2, und die baut auf Vorlesung 1 auf.
+        let tasks = [task(0, 1, due: "2027-01-20"), task(0, 2, due: "2027-01-20"), task(0, 2, 30, due: "2026-12-05", deadline: true)]
+            + (1...20).map { task(1, $0, due: "2026-12-28") }
+        let result = plan(tasks, days("2026-12-01", 40))
+        #expect(result.fitsCompletely)
+        #expect(result.days[0]! <= result.days[1]! && result.days[1]! <= result.days[2]! && result.days[2]! <= day("2026-12-04"))
+        // Steht für sich: Fällig, bevor es den vermeintlichen Stoff gibt.
+        let alone = plan([task(0, 5, from: "2026-12-10", due: "2026-12-20"), task(0, 5, 30, due: "2026-12-04", deadline: true)], days("2026-12-01", 20))
+        #expect(alone.days[1]! <= day("2026-12-03") && alone.days[0] == day("2026-12-10"))
+        // Frist ohne möglichen Tag
+        #expect(plan([task(0, 1, due: "2026-11-20", deadline: true)], days("2026-12-01", 5)).unplaced == [0])
     }
 
     @Test func reportsWhatIsLateAndWhatDoesNotFit() {
         // 5 Sachen, 3 Tage bis zum Wunschtermin, 1 weiterer bis zur Klausur.
-        let tasks = (0..<5).map { _ in task(0, due: "2026-12-03", latest: "2026-12-04") }
-        let result = CatchUpPlanner.plan(tasks: tasks, capacity: days("2026-12-01", 10), calendar: calendar)
+        let tasks = (1...5).map { task(0, $0, due: "2026-12-03", latest: "2026-12-04") }
+        let result = plan(tasks, days("2026-12-01", 10))
         #expect(result.days.count == 4 && result.late == [3] && result.unplaced == [4])
-        #expect(CatchUpPlanner.plan(tasks: tasks, capacity: days("2026-12-01", 10, slots: 2), calendar: calendar).fitsCompletely)
-        #expect(CatchUpPlanner.plan(tasks: tasks, capacity: [], calendar: calendar).unplaced.count == 5)
+        #expect(plan(tasks, days("2026-12-01", 10, minutes: 120)).fitsCompletely)
+        #expect(plan(tasks, []).unplaced.count == 5)
     }
 
-    @Test func fallsBackToEarliestExamWhenTight() {
+    @Test func theEarlierExamGoesFirstWhenTight() {
         // Fach 1 hat viel mehr offen, aber Zeit. Fach 0 muss trotzdem vollständig vor seine Klausur.
-        let tasks = (0..<3).map { _ in task(0, due: "2026-12-03") } + (0..<12).map { _ in task(1, due: "2026-12-15") }
-        let result = CatchUpPlanner.plan(tasks: tasks, capacity: days("2026-12-01", 15), calendar: calendar)
+        let tasks = (1...3).map { task(0, $0, due: "2026-12-03") } + (1...12).map { task(1, $0, due: "2026-12-15") }
+        let result = plan(tasks, days("2026-12-01", 15))
         #expect(result.fitsCompletely)
         #expect((0..<3).allSatisfy { result.days[$0]! <= day("2026-12-03") })
+    }
+
+    @Test func aFulfilledDayLeavesTheRestAlone() {
+        // Ein Tag wie geplant geschafft: Am nächsten Morgen liegt der Rest, wo er lag.
+        var tasks = (0..<4).flatMap { group in (1...5).map { task(group, $0, 50 + group * 10, due: "2026-12-2\(group)") } }
+        let first = plan(tasks, days("2026-12-01", 25, minutes: 150))
+        let done = Set(first.days.filter { $0.value == day("2026-12-01") }.keys)
+        for index in tasks.indices { tasks[index].current = first.days[index] }
+        let rest = tasks.indices.filter { !done.contains($0) }
+        let last = Dictionary(done.map { (tasks[$0].group, day("2026-12-01")) }, uniquingKeysWith: { first, _ in first })
+        let second = plan(rest.map { tasks[$0] }, days("2026-12-02", 24, minutes: 150), last: last)
+        let moved = rest.enumerated().filter { second.days[$0.offset] != first.days[$0.element] }.count
+        #expect(second.fitsCompletely && moved <= rest.count / 4, "\(moved) von \(rest.count) umgezogen")
+    }
+
+    @Test func habitsAreLearnedFromWhatWasDone() {
+        func entries(_ count: Int, start: String, done: [Int: String] = [:]) -> [StudyHabits.Entry] {
+            (1...count).map { StudyHabits.Entry(index: $0, date: calendar.date(byAdding: .day, value: 7 * ($0 - 1), to: day(start)), doneAt: done[$0].map(day)) }
+        }
+        let lead = entries(12, start: "2026-10-14", done: [3: "2026-11-02", 4: "2026-11-09", 5: "2026-11-20"])
+        #expect(StudyHabits.offset(of: entries(12, start: "2026-10-16"), to: lead, isDeadline: false, calendar: calendar) == 0)
+        #expect(StudyHabits.offset(of: entries(10, start: "2026-10-28"), to: lead, isDeadline: false, calendar: calendar) == 2)   // beginnt zwei Wochen später
+        // Das Datum einer Abgabe sagt nichts, das gemeinsame Abhaken schon.
+        #expect(StudyHabits.offset(of: entries(8, start: "2026-11-20"), to: lead, isDeadline: true, calendar: calendar) == nil)
+        #expect(StudyHabits.offset(of: entries(8, start: "2026-11-20", done: [2: "2026-11-02", 3: "2026-11-09", 4: "2026-11-21"]), to: lead, isDeadline: true, calendar: calendar) == 1)
+
+        #expect(StudyHabits.usualMinutes(kind: .regular, name: "Lecture") == 75 && StudyHabits.usualMinutes(kind: .regular, name: "ZÜ") == 45)
+        #expect(StudyHabits.minutes(usual: 45, observed: []) == 45)
+        #expect(StudyHabits.minutes(usual: 45, observed: [15]) == 35 && StudyHabits.minutes(usual: 45, observed: Array(repeating: 15, count: 8)) == 20)
+    }
+
+    @Test func oldAmountsStayReadableUntilConverted() throws {
+        let old = #"{"isActive":true,"perDay":4,"weekdayAmounts":{"1":5},"dateAmounts":{"2026-12-05":0,"2026-12-06":3},"weekdays":[1,2],"bufferDays":7,"freeDays":[]}"#
+        var settings = try JSONDecoder().decode(CatchUpSettings.self, from: Data(old.utf8))
+        #expect(settings.legacy?.perDay == 4 && settings.legacy?.weekdays == [1: 5])
+        #expect(settings.dateChoices == ["2026-12-05": false, "2026-12-06": true])
+        #expect(try JSONDecoder().decode(CatchUpSettings.self, from: JSONEncoder().encode(settings)) == settings)
+        settings.dropLegacy()
+        #expect(try JSONDecoder().decode(CatchUpSettings.self, from: JSONEncoder().encode(settings)) == settings && settings.legacy == nil)
     }
 
     @Test func workdaysSkipFreeDaysAndWeekdays() {
