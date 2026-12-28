@@ -1,0 +1,80 @@
+# Xcode-Projekt erzeugen: `xcodegen generate` (oder scripts/build.sh)
+name: SemesterProgress
+options:
+  bundleIdPrefix: local.paul
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  # Deutsch, damit auch die System-Menüs deutsch sind („Ablage“ statt „File“).
+  developmentLanguage: de
+
+packages:
+  SemesterCore:
+    path: Packages/SemesterCore
+
+targets:
+  SemesterProgress:
+    type: application
+    platform: macOS
+    sources:
+      - App
+      # Mit Icon Composer zu öffnen; die Ebenen liegen als SVG darin.
+      - path: Icon/AppIcon.icon
+        type: file
+        buildPhase: resources
+    dependencies:
+      - package: SemesterCore
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: App/Info.plist
+        PRODUCT_NAME: Semester Progress
+        PRODUCT_MODULE_NAME: SemesterProgress
+        PRODUCT_BUNDLE_IDENTIFIER: local.paul.SemesterProgress
+        MARKETING_VERSION: "32"
+        CURRENT_PROJECT_VERSION: "32"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Semester Progress
+        INFOPLIST_KEY_CFBundleDevelopmentRegion: de
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.education
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: Damit deine Lernzeiten in einem eigenen Kalender stehen und du beim Planen siehst, was sonst ansteht. Andere Termine werden nur gelesen.
+        SWIFT_VERSION: "5.0"
+        # Lokal signieren reicht für den eigenen Mac.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_PREVIEWS: YES
+
+  SemesterProgressTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests
+    dependencies:
+      - target: SemesterProgress
+      - package: SemesterCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Semester Progress.app/Contents/MacOS/Semester Progress"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  SemesterProgress:
+    build:
+      targets:
+        SemesterProgress: all
+    test:
+      targets:
+        - SemesterProgressTests
+        - package: SemesterCore/SemesterCoreTests
+    run:
+      config: Debug
+    archive:
+      config: Release

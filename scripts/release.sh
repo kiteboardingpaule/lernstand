@@ -1,0 +1,39 @@
+#!/bin/zsh
+# Baut die committete Version, packt sie und bietet sie auf GitHub zum Herunterladen an.
+# Vorher in project.yml die Version erhöhen, committen und pushen.
+# `--nur-packen` erzeugt nur die ZIP-Datei, ohne etwas zu veröffentlichen.
+set -euo pipefail
+cd "${0:A:h}/.."
+notes="${1:?Kurz beschreiben, was neu ist (oder --nur-packen)}"
+version=$(sed -nE 's/.*MARKETING_VERSION: "(.*)"/\1/p' project.yml)
+identity="Semester Progress lokal"
+out="build.noindex/release"
+app="$out/Semester Progress.app"
+zip="$out/Semester-Progress.zip"   # Immer derselbe Name: Darauf zeigt der Link in der README.
+
+if [[ "$notes" != "--nur-packen" ]]; then
+    [[ -z "$(git status --porcelain)" ]] || { echo "Erst alles committen" >&2; exit 1; }
+    git fetch --quiet
+    [[ "$(git rev-parse HEAD)" == "$(git rev-parse '@{u}')" ]] || { echo "Erst pushen" >&2; exit 1; }
+    ! gh release view "v$version" >/dev/null 2>&1 || { echo "v$version gibt es schon: Version in project.yml erhöhen" >&2; exit 1; }
+fi
+# Mit wechselnder Signatur müsste jeder nach jedem Update den Kalender neu erlauben.
+security find-certificate -c "$identity" >/dev/null 2>&1 || { echo "Zertifikat „$identity“ fehlt im Schlüsselbund" >&2; exit 1; }
+
+xcodegen generate --quiet
+xcodebuild -project SemesterProgress.xcodeproj -scheme SemesterProgress -configuration Release \
+    -derivedDataPath build.noindex -destination 'generic/platform=macOS' -quiet build
+rm -rf "$PWD/build.noindex/release"
+mkdir -p "$out"
+ditto "build.noindex/Build/Products/Release/Semester Progress.app" "$app"
+# Debug-Angaben enthalten Ordnerpfade dieses Macs.
+strip -S "$app/Contents/MacOS/Semester Progress" 2>/dev/null
+codesign --force --deep -s "$identity" "$app"
+codesign --verify --deep --strict "$app"
+if grep -rqa "/Users/" "$app"; then echo "In der App stehen noch Pfade dieses Macs" >&2; exit 1; fi
+ditto -c -k --norsrc --noextattr --keepParent "$app" "$zip"
+echo "Gepackt: $zip (Version $version)"
+
+if [[ "$notes" != "--nur-packen" ]]; then
+    gh release create "v$version" "$zip" --target "$(git rev-parse HEAD)" --title "Semester Progress $version" --notes "$notes"
+fi

@@ -1,0 +1,15 @@
+.DS_Store
+xcuserdata/
+
+# Entsteht beim Bauen
+build.noindex/
+.build/
+.swiftpm/
+*.zip
+
+# Alte Stände, nur lokal
+archiv/
+
+# Eigene Semesterdateien bleiben auf dem Mac, nur die Beispiele kommen mit
+setup/*
+!setup/beispiel-*.json

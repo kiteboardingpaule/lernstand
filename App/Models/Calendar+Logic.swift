@@ -1,0 +1,210 @@
+import Foundation
+import SemesterCore
+import SwiftData
+
+extension Semester {
+    var calendarSync: CalendarSyncSettings {
+        get { (try? JSONDecoder().decode(CalendarSyncSettings.self, from: calendarSyncData)) ?? CalendarSyncSettings() }
+        set { calendarSyncData = (try? JSONEncoder().encode(newValue)) ?? Data() }
+    }
+
+    /// Alles, was ab heute im Kalender stehen soll. Vergangenes bleibt dort, wie es war.
+    func calendarEntries(today: Date, settings: CalendarSyncSettings? = nil) -> [CalendarEntry] {
+        let settings = settings ?? calendarSync
+        let today = Calendar.semester.startOfDay(for: today)
+        let days = calendarDays(today: today).map { (day: $0.day, items: $0.items.map(\.studyItem)) }
+
+        var marks: [CalendarMark] = []
+        if settings.includesExams {
+            marks += allExams.filter { $0.date >= today && !($0.liveCourse?.isHidden ?? false) }
+                .map { CalendarMark(title: "Klausur: \($0.title)" + ($0.isTentative ? " (voraussichtlich)" : ""), day: $0.date, notes: $0.note) }
+        }
+        if settings.includesDeadlines {
+            marks += visibleCourses.flatMap { course in
+                course.visibleChannels.flatMap(\.sortedNodes).filter { $0.isDeadline && $0.isOpen && ($0.date ?? .distantPast) >= today }
+                    .map { CalendarMark(title: "Frist: \(course.displayShortName) \($0.title)", day: $0.date!, time: $0.time, notes: $0.trimmedTopic ?? "") }
+            }
+        }
+        return CalendarPlanner.entries(for: days, marks: marks, settings: settings)
+    }
+}
+
+extension Semester {
+    /// Was ab heute je Tag vorgenommen ist, in der Reihenfolge des Tagesplans.
+    func calendarDays(today: Date) -> [(day: Date, items: [PlanItem])] {
+        let calendar = Calendar.semester
+        let today = calendar.startOfDay(for: today)
+        return Dictionary(grouping: allPlanItems.filter { item in
+            guard !item.isClosed, item.day >= today else { return false }
+            // Heute zeigt der Termin auch, was schon geschafft ist. An späteren Tagen ist Erledigtes hinfällig.
+            return !item.isLinkedDone || calendar.isDate(item.day, inSameDayAs: today)
+        }) { calendar.startOfDay(for: $0.day) }
+            .sorted { $0.key < $1.key }
+            .map { (day: $0.key, items: $0.value.sorted { ($0.sortOrder, $0.createdAt) < ($1.sortOrder, $1.createdAt) }) }
+    }
+
+    /// Sachen mit eigener Uhrzeit nach dem Schlüssel ihres Termins, bei gleicher Kennung nummeriert wie in `CalendarPlanner.entries`.
+    func timedItems(today: Date) -> [String: PlanItem] {
+        var used: [String: Int] = [:]
+        var result: [String: PlanItem] = [:]
+        for item in calendarDays(today: today).flatMap(\.items) where item.studyTime != nil {
+            let base = "sache/\(item.calendarKey)"
+            used[base, default: 0] += 1
+            result[used[base]! == 1 ? base : "\(base)-\(used[base]!)"] = item
+        }
+        return result
+    }
+
+    /// Von Hand auf einen Tag legen, mit eigener Uhrzeit oder (`time: nil`) in die Lernzeit des Tags.
+    /// Ist die Sache schon für einen Tag ab heute vorgenommen, zieht sie um, statt doppelt dazustehen.
+    @discardableResult
+    func place(_ source: PlanSource, on day: Date, at time: StudyTime?, today: Date, in context: ModelContext) -> PlanItem? {
+        let calendar = Calendar.semester
+        let day = calendar.startOfDay(for: day)
+        let placed: PlanItem?
+        switch source {
+        case .item(let item):
+            placed = item
+        case .text(let text):
+            placed = addToPlan(text: text, on: day, in: context)
+        case .candidate(let candidate):
+            placed = openPlanItem(for: candidate, from: today) ?? {
+                switch candidate {
+                case .node(_, let node): addToPlan(node: node, on: day, in: context)
+                case .todo(let todo): addToPlan(todo: todo, on: day, in: context)
+                }
+            }()
+        }
+        guard let placed else { return nil }
+        if !calendar.isDate(placed.day, inSameDayAs: day) {
+            // Steht dasselbe dort schon, bleibt nur der gezogene Eintrag.
+            for other in plan(on: day) where other !== placed && !other.isFreeText && other.hasSameLink(as: placed) { other.remove() }
+            placed.sortOrder = (plan(on: day).last?.sortOrder ?? -1) + 1
+            placed.day = day
+            placed.share = nil
+        }
+        // Von Hand gelegt: Der Aufholplan lässt es dort liegen.
+        placed.isAuto = false
+        // Wer schon in der Lernzeit steht und dort bleibt, behält seine Länge.
+        if time != nil || placed.studyTime != nil { placed.studyTime = time }
+        return placed
+    }
+
+    /// Die Lernzeit eines Tags mit allem, was keine eigene Uhrzeit hat, verschieben oder anders lang machen.
+    func moveStudyBlock(from day: Date, to target: Date, time: StudyTime, today: Date, in context: ModelContext) {
+        let calendar = Calendar.semester
+        if !calendar.isDate(day, inSameDayAs: target) {
+            let items = calendarDays(today: today).first { calendar.isDate($0.day, inSameDayAs: day) }?.items ?? []
+            for item in items where item.studyTime == nil && !item.isLinkedDone {
+                let share = item.share
+                place(.item(item), on: target, at: nil, today: today, in: context)
+                item.share = share
+            }
+            updateCalendarSync { $0.setTime(nil, on: day) }
+        }
+        updateCalendarSync { $0.setTime(time, on: target) }
+    }
+
+    /// Die Lernzeit eines Tags ab heute mit ihrem Inhalt; `nil`, wenn nichts darin steht.
+    func studyBlock(on day: Date, today: Date) -> StudyBlock? {
+        guard let items = calendarDays(today: today).first(where: { Calendar.semester.isDate($0.day, inSameDayAs: day) })?.items.filter({ $0.studyTime == nil }),
+              !items.isEmpty else { return nil }
+        return StudyBlock(day: Calendar.semester.startOfDay(for: day), time: calendarSync.time(on: day), items: items)
+    }
+
+    /// Reihenfolge im Lernblock. Was eine eigene Uhrzeit hat, behält seinen Platz im Tagesplan.
+    func reorder(_ block: StudyBlock, to items: [PlanItem]) {
+        let places = block.items.map(\.sortOrder).sorted()
+        // Gleiche Nummern kommen aus älteren Daten vor; dann neu durchzählen.
+        let slots = Set(places).count == places.count ? places : Array(places[0]..<(places[0] + places.count))
+        for (item, order) in zip(items, slots) where item.sortOrder != order { item.sortOrder = order }
+    }
+
+    /// In den Lernblock legen, an die Stelle bei `minute` (ab Mitternacht).
+    func place(_ source: PlanSource, into block: StudyBlock, at minute: Int, today: Date, in context: ModelContext) {
+        let others = block.items
+        guard let item = place(source, on: block.day, at: nil, today: today, in: context) else { return }
+        let rest = others.filter { $0 !== item }
+        guard let now = studyBlock(on: block.day, today: today), !rest.isEmpty else { return }
+        let segments = BlockPlanner.segments(total: block.time.minutes, shares: rest.map(\.share))
+        var order = rest
+        order.insert(item, at: BlockPlanner.position(at: Double(minute - block.time.start.minutes), in: segments))
+        reorder(now, to: order)
+    }
+
+    private func openPlanItem(for candidate: PlanCandidate, from today: Date) -> PlanItem? {
+        let start = Calendar.semester.startOfDay(for: today)
+        return allPlanItems.filter { item in
+            guard item.day >= start, !item.isClosed, !item.isLinkedDone else { return false }
+            switch candidate {
+            case .node(_, let node): return item.node === node
+            case .todo(let todo): return item.todo === todo
+            }
+        }.min { $0.day < $1.day }
+    }
+}
+
+/// Die Lernzeit eines Tags: im Kalender ein Termin, in der App auf Wunsch fein eingeteilt.
+struct StudyBlock {
+    let day: Date
+    let time: StudyTime
+    let items: [PlanItem]
+
+    /// Grob heißt: Niemand hat eine eigene Länge.
+    var isDivided: Bool { items.contains { $0.share != nil } }
+
+    var segments: [BlockSegment] { BlockPlanner.segments(total: time.minutes, shares: items.map(\.share)) }
+
+    /// Zeit am Ende, die keiner Sache gehört.
+    var freeMinutes: Int { time.minutes - (segments.last?.end ?? 0) }
+
+    func setShares(_ minutes: [Int?]) {
+        for (item, share) in zip(items, minutes) where item.share != share { item.share = share }
+    }
+
+    /// Fein: jede Sache bekommt den Abschnitt, den sie gerade hat. Grob: alle Längen weg.
+    func divide(_ isDivided: Bool) {
+        setShares(isDivided ? segments.map(\.minutes) : items.map { _ in nil })
+    }
+
+    func divideEvenly() {
+        setShares(BlockPlanner.segments(total: time.minutes, shares: items.map { _ in nil }).map(\.minutes))
+    }
+
+    /// Uhrzeit eines Abschnitts.
+    func studyTime(at index: Int) -> StudyTime? {
+        guard segments.indices.contains(index) else { return nil }
+        return StudyTime(start: TimeOfDay(minutes: (time.start.minutes + segments[index].start) % (24 * 60)), minutes: segments[index].minutes)
+    }
+}
+
+/// Was sich auf einen Tag legen lässt.
+enum PlanSource {
+    case item(PlanItem)
+    case candidate(PlanCandidate)
+    case text(String)
+}
+
+extension PlanItem {
+    var studyTime: StudyTime? {
+        get { startMinutes.map { StudyTime(start: TimeOfDay(minutes: $0), minutes: durationMinutes ?? 60) } }
+        set {
+            startMinutes = newValue?.start.minutes
+            durationMinutes = newValue?.minutes
+        }
+    }
+
+    /// Länge in der fein eingeteilten Lernzeit; gilt nur ohne eigene Uhrzeit.
+    var share: Int? {
+        get { startMinutes == nil ? durationMinutes : nil }
+        set { if startMinutes == nil { durationMinutes = newValue } }
+    }
+
+    /// Bleibt gleich, wenn der Eintrag umzieht, damit im Kalender derselbe Termin wandert.
+    /// Mikrosekunden, weil der Aufholplan viele Einträge in derselben Millisekunde anlegt.
+    var calendarKey: String { String(Int((createdAt.timeIntervalSinceReferenceDate * 1_000_000).rounded())) }
+
+    var studyItem: StudyItem {
+        StudyItem(subject: course?.displayShortName, title: title, detail: node?.trimmedTopic, isDone: isLinkedDone, time: studyTime, key: calendarKey, share: share)
+    }
+}

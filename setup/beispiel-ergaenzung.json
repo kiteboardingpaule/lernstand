@@ -1,0 +1,18 @@
+{
+  "format": "semester-progress-patch",
+  "version": 1,
+  "courses": [
+    {
+      "name": "Chemie",
+      "channels": [
+        { "name": "HA", "kind": "regular", "weekdays": [5], "startWeek": 10 }
+      ]
+    }
+  ],
+  "channels": [
+    { "course": "Mathe", "channel": "HA", "cancelledDates": ["2026-11-18"] }
+  ],
+  "exams": [
+    { "course": "Physik", "date": "2027-01-28", "note": "Kapitel Mechanik" }
+  ]
+}
