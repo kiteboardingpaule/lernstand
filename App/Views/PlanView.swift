@@ -15,13 +15,16 @@ struct DayPlanView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.today) private var today
     @State private var newText = ""
+    @State private var picker = SuggestionPicker()
     @State private var collapsedGroups: Set<String> = ["Freigeschaltet", "Als Nächstes (ohne Termin)", "Todos"]
     @FocusState private var isAdding: Bool
 
     var body: some View {
         let items = semester.plan(on: today)
         let leftovers = semester.leftoverPlanItems(today: today)
-        let groups = semester.planSuggestions(today: today)
+        let suggestions = semester.planSuggestions(today: today)
+        let groups = PlanFilter.shared.apply(to: suggestions, courses: semester.visibleCourses)
+        let visible = groups.filter { !collapsedGroups.contains($0.title) }.flatMap { picker.visible($0, limit: SuggestionRows.limit) }
         VStack(spacing: 0) {
             PlanHeader(semester: semester)
                 .padding(.horizontal, 24)
@@ -70,13 +73,14 @@ struct DayPlanView: View {
                 }
 
                 Section("Vorschläge") {
+                    if !suggestions.isEmpty { PlanFilterBar(semester: semester).listRowSeparator(.hidden) }
                     if groups.isEmpty {
-                        Text("Nichts Offenes mehr.")
+                        Text(suggestions.isEmpty ? "Nichts Offenes mehr." : "In diesen Fächern ist nichts offen.")
                             .foregroundStyle(.secondary)
                     }
                     ForEach(groups) { group in
                         DisclosureGroup(isExpanded: expansion(for: group.title)) {
-                            SuggestionRows(semester: semester, group: group, day: today)
+                            SuggestionRows(semester: semester, group: group, day: today, picker: picker, visible: visible)
                         } label: {
                             Label("\(group.title) (\(group.candidates.count))", systemImage: group.systemImage)
                                 .fontWeight(.medium)
@@ -85,6 +89,7 @@ struct DayPlanView: View {
                 }
             }
             .listStyle(.inset)
+            .safeAreaInset(edge: .bottom) { SuggestionSelectionBar(semester: semester, day: today, picker: picker, visible: visible) }
         }
         .navigationTitle("Tagesplan")
     }
@@ -240,6 +245,8 @@ struct PlanRow: View {
     /// Für das schmale Fenster an der Menüleiste.
     var isNarrow = false
     var openCourse: ((Course) -> Void)?
+    /// Mit ausgewählt: Das Menü gilt dann für alle.
+    var selected: [PlanItem] = []
 
     @Environment(\.modelContext) private var context
     @Environment(\.today) private var today
@@ -297,6 +304,16 @@ struct PlanRow: View {
         }
         .padding(.vertical, isCompact ? 0 : 3)
         .contextMenu {
+            if selected.count > 1, selected.contains(where: { $0 === item }), let semester = item.semester {
+                PlanItemsActions(semester: semester, items: selected)
+            } else {
+                singleMenu
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var singleMenu: some View {
             Button(item.isLinkedDone ? "Als offen markieren" : "Abhaken") { withAnimation(.snappy) { item.toggle() } }
             Divider()
             Button("Ganz nach oben") { move(by: nil) }
@@ -308,7 +325,6 @@ struct PlanRow: View {
             }
             Divider()
             Button("Aus dem Tagesplan nehmen") { remove() }
-        }
     }
 
     @ViewBuilder
@@ -409,21 +425,25 @@ private struct LeftoverRow: View {
     }
 }
 
-/// Vorschlag zum Einplanen; Klick nimmt ihn ans Ende des Plans.
+/// Vorschlag zum Einplanen; Klick nimmt ihn ans Ende des Plans, ⌘- und ⇧-Klick wählen mehrere aus.
 struct SuggestionRow: View {
     let candidate: PlanCandidate
+    var isSelected = false
+    /// Es ist etwas ausgewählt: Dann erweitert auch der einfache Klick die Auswahl.
+    var isSelecting = false
     /// Schon für einen anderen Tag vorgenommen.
     var plannedOn: Date?
     let add: () -> Void
+    let toggle: () -> Void
+    let extend: () -> Void
 
     @Environment(\.today) private var today
 
     var body: some View {
-        Button(action: add) {
             HStack(spacing: 10) {
-                Image(systemName: "plus.circle.fill")
+                Image(systemName: isSelecting ? (isSelected ? "checkmark.circle.fill" : "circle") : "plus.circle.fill")
                     .font(.system(size: 15))
-                    .foregroundStyle(Color.plan)
+                    .foregroundStyle(isSelecting ? (isSelected ? Color.accentColor : Color.secondary) : Color.plan)
                 switch candidate {
                 case .node(let course, let node):
                     NodeCircle(status: node.status(today: today), color: course.color, size: 14, isDeadline: node.isDeadline)
@@ -456,10 +476,14 @@ struct SuggestionRow: View {
                     plannedHint
                 }
             }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(plannedOn.map { "Schon für \(DayFormat.short($0)) vorgenommen; Klick nimmt es zusätzlich hier auf" } ?? "Vornehmen")
+            .padding(.vertical, 2)
+            .padding(.horizontal, 4)
+            .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(isSelected ? 0.22 : 0)))
+            .onClick(isSelecting ? toggle : add, command: toggle, shift: extend)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction(.default, isSelecting ? toggle : add)
+            .help((plannedOn.map { "Schon für \(DayFormat.short($0)) vorgenommen; Klick nimmt es zusätzlich hier auf" } ?? "Klick nimmt es vor") + "\nMit ⌘ oder ⇧ geklickt, wählst du mehrere aus")
     }
 
     @ViewBuilder
@@ -562,27 +586,97 @@ struct SuggestionRows: View {
     let semester: Semester
     let group: PlanSuggestionGroup
     let day: Date
+    let picker: SuggestionPicker
+    /// Alles, was gerade zu sehen ist, von oben nach unten: Darin zählt ein ⇧-Klick.
+    let visible: [PlanCandidate]
 
     static let limit = 8
 
     @Environment(\.modelContext) private var context
     @Environment(\.today) private var today
-    @State private var showsAll = false
 
     var body: some View {
-        ForEach(showsAll ? group.candidates : Array(group.candidates.prefix(Self.limit)), id: \.listID) { candidate in
-            SuggestionRow(candidate: candidate,
+        // Nur was zu sehen ist: Verdeckt der Filter das Ausgewählte, nimmt ein Klick wieder direkt vor.
+        let isSelecting = visible.contains { picker.selection.contains($0.id) }
+        ForEach(picker.visible(group, limit: Self.limit), id: \.listID) { candidate in
+            SuggestionRow(candidate: candidate, isSelected: picker.selection.contains(candidate.id), isSelecting: isSelecting,
                           plannedOn: semester.plannedDay(for: candidate, from: today, excluding: day)) {
                 withAnimation(.snappy) { semester.add(candidate, on: day, in: context) }
+            } toggle: {
+                picker.selection.toggle(candidate.id)
+            } extend: {
+                picker.selection.extend(to: candidate.id, in: visible.map(\.id))
             }
-            // Auf einen Tag im Monat ziehen.
-            .onDrag { PlanDrag.begin(.candidate(candidate), title: candidate.fullName) }
+            // Auf einen Tag im Monat ziehen, mit allem, was ausgewählt ist.
+            .onDrag {
+                let picked = visible.filter { picker.selection.contains($0.id) }
+                guard picked.count > 1, picker.selection.contains(candidate.id) else { return PlanDrag.begin(.candidate(candidate), title: candidate.fullName) }
+                return PlanDrag.begin(.many(picked.map(PlanSource.candidate)), title: "\(picked.count) Sachen")
+            }
         }
         if group.candidates.count > Self.limit {
-            Button(showsAll ? "Weniger zeigen" : "Alle \(group.candidates.count) zeigen") {
-                withAnimation(.snappy) { showsAll.toggle() }
+            Button(picker.expanded.contains(group.id) ? "Weniger zeigen" : "Alle \(group.candidates.count) zeigen") {
+                withAnimation(.snappy) { picker.toggleExpanded(group) }
             }
             .buttonStyle(.link)
+        }
+    }
+}
+
+/// Was sich mit mehreren vorgenommenen Sachen zugleich tun lässt, als Knöpfe oder Menüpunkte.
+struct PlanItemsActions: View {
+    let semester: Semester
+    let items: [PlanItem]
+    var done: () -> Void = {}
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.today) private var today
+
+    var body: some View {
+        let allDone = items.allSatisfy(\.isLinkedDone)
+        Button(allDone ? "Als offen markieren" : "Abhaken") {
+            withAnimation(.snappy) { for item in items where item.isLinkedDone == allDone { item.toggle() } }
+            done()
+        }
+        Menu("Verschieben auf") {
+            let start = Calendar.semester.startOfDay(for: today)
+            ForEach(0..<14, id: \.self) { offset in
+                let day = Calendar.semester.date(byAdding: .day, value: offset, to: start)!
+                Button(offset == 0 ? "Heute" : offset == 1 ? "Morgen, \(DayFormat.short(day))" : DayFormat.short(day)) {
+                    // Die Uhrzeit, falls es eine gibt, bleibt.
+                    withAnimation(.snappy) { for item in items where !item.isLinkedDone { semester.place(.item(item), on: day, at: item.studyTime, today: today, in: context) } }
+                    done()
+                }
+            }
+        }
+        .fixedSize()
+        Button("Entfernen") {
+            withAnimation(.snappy) { for item in items { semester.removeFromPlan(item) } }
+            done()
+        }
+    }
+}
+
+/// Leiste unter einer Vorschlagsliste: alles Ausgewählte auf einmal vornehmen.
+struct SuggestionSelectionBar: View {
+    let semester: Semester
+    let day: Date
+    let picker: SuggestionPicker
+    let visible: [PlanCandidate]
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.today) private var today
+
+    var body: some View {
+        let picked = visible.filter { picker.selection.contains($0.id) }
+        SelectionBar(count: picked.count) { withAnimation(.snappy) { picker.selection.select(only: nil) } } actions: {
+            Button(Calendar.semester.isDate(day, inSameDayAs: today) ? "Für heute vornehmen" : "Für \(DayFormat.short(day)) vornehmen") {
+                withAnimation(.snappy) {
+                    for candidate in picked { semester.add(candidate, on: day, in: context) }
+                    picker.selection.select(only: nil)
+                }
+            }
+            .buttonStyle(.borderedProminent)
         }
     }
 }

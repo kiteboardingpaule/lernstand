@@ -67,6 +67,8 @@ extension Semester {
             placed = item
         case .text(let text):
             placed = addToPlan(text: text, on: day, in: context)
+        case .many(let sources):
+            return place(sources, on: day, at: time, today: today, in: context).first
         case .candidate(let candidate):
             placed = openPlanItem(for: candidate, from: today) ?? {
                 switch candidate {
@@ -88,6 +90,25 @@ extension Semester {
         // Wer schon in der Lernzeit steht und dort bleibt, behält seine Länge.
         if time != nil || placed.studyTime != nil { placed.studyTime = time }
         return placed
+    }
+
+    /// Mehrere auf einmal. Mit Uhrzeit liegen sie nacheinander, jede so lang wie geschätzt; was nicht mehr auf den Tag passt, kommt ohne Uhrzeit dazu.
+    @discardableResult
+    func place(_ sources: [PlanSource], on day: Date, at time: StudyTime?, today: Date, in context: ModelContext) -> [PlanItem] {
+        var start = time?.start.minutes
+        return sources.compactMap { source in
+            var own: StudyTime?
+            if let begin = start {
+                let minutes = source.estimatedMinutes
+                if begin + minutes <= 24 * 60 {
+                    own = StudyTime(start: TimeOfDay(minutes: begin), minutes: minutes)
+                    start = begin + minutes
+                } else {
+                    start = nil
+                }
+            }
+            return place(source, on: day, at: own, today: today, in: context)
+        }
     }
 
     /// Die Lernzeit eines Tags mit allem, was keine eigene Uhrzeit hat, verschieben oder anders lang machen.
@@ -123,12 +144,13 @@ extension Semester {
     /// In den Lernblock legen, an die Stelle bei `minute` (ab Mitternacht).
     func place(_ source: PlanSource, into block: StudyBlock, at minute: Int, today: Date, in context: ModelContext) {
         let others = block.items
-        guard let item = place(source, on: block.day, at: nil, today: today, in: context) else { return }
-        let rest = others.filter { $0 !== item }
+        let items = place(source.all, on: block.day, at: nil, today: today, in: context)
+        guard !items.isEmpty else { return }
+        let rest = others.filter { other in !items.contains { $0 === other } }
         guard let now = studyBlock(on: block.day, today: today), !rest.isEmpty else { return }
         let segments = BlockPlanner.segments(total: block.time.minutes, shares: rest.map(\.share))
         var order = rest
-        order.insert(item, at: BlockPlanner.position(at: Double(minute - block.time.start.minutes), in: segments))
+        order.insert(contentsOf: items, at: BlockPlanner.position(at: Double(minute - block.time.start.minutes), in: segments))
         reorder(now, to: order)
     }
 
@@ -196,6 +218,18 @@ enum PlanSource {
     case item(PlanItem)
     case candidate(PlanCandidate)
     case text(String)
+    case many([PlanSource])
+
+    var all: [PlanSource] { if case .many(let sources) = self { sources } else { [self] } }
+
+    var estimatedMinutes: Int {
+        switch self {
+        case .item(let item): item.studyTime?.minutes ?? item.share ?? item.node?.channel?.estimatedMinutes ?? 45
+        case .candidate(.node(_, let node)): node.channel?.estimatedMinutes ?? 45
+        case .candidate(.todo), .text: 45
+        case .many(let sources): sources.reduce(0) { $0 + $1.estimatedMinutes }
+        }
+    }
 }
 
 extension PlanItem {

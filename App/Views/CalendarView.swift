@@ -346,7 +346,11 @@ struct DayDetailView: View {
     @Environment(\.today) private var today
     @Environment(\.presentSheet) private var presentSheet
     @State private var newText = ""
-    @State private var showsSuggestions = false
+    /// Bleibt beim Wechsel des Tags offen: So lassen sich mehrere Tage nacheinander füllen.
+    @AppStorage("showsDaySuggestions") private var showsSuggestions = false
+    @State private var picker = SuggestionPicker()
+    /// Ausgewähltes unter „Vorgenommen“.
+    @State private var selectedPlan: Set<PersistentIdentifier> = []
     @FocusState private var isAdding: Bool
 
     private var isPast: Bool { day < Calendar.semester.startOfDay(for: today) }
@@ -359,7 +363,11 @@ struct DayDetailView: View {
         let progress = semester.planProgress(on: day)
         let completed = isPast || isToday ? semester.completedItems(on: day) : []
         let focusCount = semester.focusItems(on: day).count
-        List {
+        let suggestions = isPast ? [] : semester.planSuggestions(today: today, for: day)
+        let groups = PlanFilter.shared.apply(to: suggestions, courses: semester.visibleCourses)
+        let visible = showsSuggestions ? groups.flatMap { picker.visible($0, limit: SuggestionRows.limit) } : []
+        let selected = items.filter { selectedPlan.contains($0.persistentModelID) }
+        List(selection: $selectedPlan) {
             if let header {
                 header.listRowSeparator(.hidden)
             }
@@ -387,14 +395,14 @@ struct DayDetailView: View {
 
             if !exams.isEmpty {
                 Section("Klausuren") {
-                    ForEach(exams) { ExamRow(exam: $0) }
+                    ForEach(exams) { ExamRow(exam: $0).selectionDisabled() }
                 }
             }
 
             let events = CalendarSync.shared.events(on: day)
             if !events.isEmpty {
                 Section("Aus deinem Kalender") {
-                    ForEach(events) { CalendarEventRow(event: $0) }
+                    ForEach(events) { CalendarEventRow(event: $0).selectionDisabled() }
                 }
             } else if CalendarSync.shared.permission != .granted, !isPast {
                 Section("Aus deinem Kalender") { CalendarAccessHint().listRowSeparator(.hidden) }
@@ -407,6 +415,7 @@ struct DayDetailView: View {
                 }
                 ForEach(appointments, id: \.node.persistentModelID) { item in
                     AppointmentRow(semester: semester, course: item.course, node: item.node, day: day, canPlan: !isPast)
+                        .selectionDisabled()
                 }
             } header: {
                 Text("Termine")
@@ -422,14 +431,15 @@ struct DayDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(items) { item in
-                    PlanRow(item: item, openCourse: openCourse)
+                    PlanRow(item: item, openCourse: openCourse, selected: selected)
                 }
                 .onMove { semester.movePlan(on: day, fromOffsets: $0, toOffset: $1) }
                 if !isPast {
                     addField
                     DisclosureGroup("Aus Vorschlägen übernehmen", isExpanded: $showsSuggestions) {
-                        SuggestionList(semester: semester, day: day)
+                        SuggestionList(semester: semester, day: day, groups: groups, hasSuggestions: !suggestions.isEmpty, picker: picker, visible: visible)
                     }
+                    .selectionDisabled()
                 }
             } header: {
                 Text(items.isEmpty ? "Vorgenommen" : "Vorgenommen · \(progress.done) von \(progress.total) erledigt")
@@ -449,11 +459,29 @@ struct DayDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                     // Eigene Kennungen: Derselbe Node steht womöglich auch oben unter „Termine“.
-                    ForEach(completed, id: \.listID) { CompletedRow(item: $0) }
+                    ForEach(completed, id: \.listID) { CompletedRow(item: $0).selectionDisabled() }
                 }
             }
         }
         .listStyle(.inset)
+        .onDeleteCommand {
+            withAnimation(.snappy) { for item in selected { semester.removeFromPlan(item) } }
+            selectedPlan = []
+        }
+        .onExitCommand {
+            selectedPlan = []
+            picker.selection.select(only: nil)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                if selected.count > 1 {
+                    SelectionBar(count: selected.count) { selectedPlan = [] } actions: {
+                        PlanItemsActions(semester: semester, items: selected) { selectedPlan = [] }
+                    }
+                }
+                SuggestionSelectionBar(semester: semester, day: day, picker: picker, visible: visible)
+            }
+        }
     }
 
     private var addField: some View {
@@ -566,13 +594,23 @@ private struct AppointmentRow: View {
 struct SuggestionList: View {
     let semester: Semester
     let day: Date
-
-    @Environment(\.today) private var today
+    let groups: [PlanSuggestionGroup]
+    /// Gibt es überhaupt etwas, auch wenn der Filter es verdeckt?
+    let hasSuggestions: Bool
+    let picker: SuggestionPicker
+    let visible: [PlanCandidate]
 
     var body: some View {
-        let groups = semester.planSuggestions(today: today, for: day)
+        if hasSuggestions {
+            VStack(alignment: .leading, spacing: 6) {
+                PlanFilterBar(semester: semester)
+                Text("Klick nimmt etwas vor. Mit ⌘ oder ⇧ wählst du mehrere aus.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
         if groups.isEmpty {
-            Text("Nichts Offenes mehr.")
+            Text(hasSuggestions ? "In diesen Fächern ist nichts offen." : "Nichts Offenes mehr.")
                 .foregroundStyle(.secondary)
         }
         ForEach(groups) { group in
@@ -581,7 +619,7 @@ struct SuggestionList: View {
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
-                SuggestionRows(semester: semester, group: group, day: day)
+                SuggestionRows(semester: semester, group: group, day: day, picker: picker, visible: visible)
             }
         }
     }

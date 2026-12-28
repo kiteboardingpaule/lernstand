@@ -1011,6 +1011,71 @@ import Testing
         #expect(exercises.estimatedMinutes == 75 && lectures.estimatedMinutes == 75)
     }
 
+    @Test func suggestionsCanBeFilteredAndSorted() throws {
+        let semester = try importSetup()
+        let turbo = semester.sortedCourses[0]
+        let thermo = Course(name: "Thermo", colorHex: turbo.colorHex, sortOrder: 1)
+        context.insert(thermo)
+        thermo.semester = semester
+        let channel = Channel(name: "ZÜ", kind: .regular, sortOrder: 0)
+        context.insert(channel)
+        channel.course = thermo
+        for (index, date) in ["2026-10-14", "2026-11-04"].enumerated() {
+            let node = Node(index: index + 1)
+            context.insert(node)
+            node.channel = channel
+            node.date = day(date)
+        }
+        let filter = PlanFilter.shared
+        defer { filter.showAll(); filter.order = .urgency }
+        filter.showAll()
+        let today = day("2026-11-10")
+        let all = semester.planSuggestions(today: today)
+        func result() -> [PlanSuggestionGroup] { filter.apply(to: all, courses: semester.visibleCourses) }
+        #expect(result().map(\.title) == all.map(\.title))
+
+        // Nur gewählte Fächer; ein zweites kommt dazu, Allgemeines gibt es eigens.
+        filter.toggle(thermo)
+        #expect(result().flatMap(\.candidates).map(\.fullName) == ["Thermo ZÜ 1", "Thermo ZÜ 2"])
+        filter.toggle(nil)
+        #expect(result().flatMap(\.candidates).contains { $0.course == nil } && !result().flatMap(\.candidates).contains { $0.course === turbo })
+        filter.toggle(turbo)
+        #expect(result().flatMap(\.candidates).count == all.flatMap(\.candidates).count)
+        filter.showAll()
+
+        // Nach Datum: eine Liste, alles ohne Datum am Ende.
+        filter.order = .oldest
+        let oldest = result()
+        let dates = oldest.flatMap(\.candidates).compactMap(\.date)
+        #expect(oldest.count == 1 && dates == dates.sorted() && oldest[0].candidates.last?.date == nil)
+        filter.order = .newest
+        let newest = result()[0].candidates
+        #expect(newest.compactMap(\.date) == dates.sorted(by: >) && newest.last?.date == nil && newest.count == oldest[0].candidates.count)
+        filter.order = .course
+        #expect(result().map(\.title) == ["Turbo", "Thermo", "Allgemein"])
+    }
+
+    @Test func severalThingsAreScheduledOneAfterAnother() throws {
+        let (semester, course) = try catchUpSemester()
+        let today = day("2026-11-10")
+        let friday = day("2026-11-13")
+        let videos = course.sortedChannels[1].sortedNodes
+        let sources: [PlanSource] = [.candidate(.node(course, videos[2])), .candidate(.node(course, videos[3])), .text("Sport")]
+        semester.place(.many(sources), on: friday, at: StudyTime(start: TimeOfDay(hour: 9, minute: 0), minutes: 60), today: today, in: context)
+        #expect(semester.plan(on: friday).map(\.title) == ["Video 3", "Video 4", "Sport"])
+        #expect(semester.plan(on: friday).compactMap(\.studyTime).map { "\($0.start.string) \($0.minutes)" } == ["09:00 75", "10:15 75", "11:30 45"])
+        // Was nicht mehr auf den Tag passt, kommt ohne Uhrzeit dazu.
+        let late = day("2026-11-14")
+        semester.place(.many([.text("A"), .text("B"), .text("C")]), on: late, at: StudyTime(start: TimeOfDay(hour: 22, minute: 30), minutes: 60), today: today, in: context)
+        #expect(semester.plan(on: late).map { $0.studyTime?.start.string } == ["22:30", "23:15", nil])
+        // In den Lernblock, an die gezeigte Stelle und in dieser Reihenfolge.
+        let monday = day("2026-11-16")
+        for text in ["1", "2"] { semester.addToPlan(text: text, on: monday, in: context) }
+        let block = try #require(semester.studyBlock(on: monday, today: today))
+        semester.place(.many([.text("a"), .text("b")]), into: block, at: block.time.start.minutes + 60, today: today, in: context)
+        #expect(semester.plan(on: monday).map(\.title) == ["1", "a", "b", "2"])
+    }
+
     @Test func onlyNewerCopiesReplaceTheInstalledOne() throws {
         func step(_ version: Int, installed: Int?, inPlace: Bool = false, development: Bool = false) -> Installation.Step {
             Installation.step(isInstalledCopy: inPlace, isDevelopmentBuild: development, version: version, installed: installed)

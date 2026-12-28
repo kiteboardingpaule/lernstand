@@ -50,11 +50,17 @@ import Testing
         func settle(_ seconds: Double = 0.25) { RunLoop.main.run(until: .now.addingTimeInterval(seconds)) }
 
         /// Punkt von oben links gezählt.
-        func mouse(_ type: NSEvent.EventType, _ point: CGPoint, clicks: Int = 1) {
-            let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: size.height - point.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint, clicks: Int = 1, flags: NSEvent.ModifierFlags = []) {
+            let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: size.height - point.y), modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: type == .leftMouseUp ? 0 : 1)!
             window.sendEvent(event)
             settle(0.03)
+        }
+
+        func click(_ point: CGPoint, flags: NSEvent.ModifierFlags = []) {
+            mouse(.leftMouseDown, point, flags: flags)
+            mouse(.leftMouseUp, point, flags: flags)
+            settle(0.4)
         }
 
         func drag(from: CGPoint, to: CGPoint, release: Bool = true) {
@@ -256,6 +262,72 @@ import Testing
         func slideDraggedImage(to screenPoint: NSPoint) {}
         func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: @escaping (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
         func resetSpringLoading() {}
+    }
+
+    /// ⇧ und ⌘ nehmen Termine dazu, Ziehen und ⌫ gelten dann für alle.
+    @Test func severalEventsMoveAndGoTogether() throws {
+        func item(_ text: String, _ column: Int, _ hour: Int) throws -> PlanItem {
+            try #require(semester.place(.text(text), on: day(column), at: time(hour, 0, 60), today: today, in: context))
+        }
+        let (a, b, c) = (try item("A", 1, 14), try item("B", 2, 15), try item("C", 3, 10))
+        let stage = stage()
+        defer { stage.close() }
+        let m = try metrics(stage)
+        stage.click(m.point(1, 14.5))
+        stage.click(m.point(2, 15.5), flags: .shift)
+        stage.picture("30-mehrere")
+        // Zusammen zwei Tage und eine Stunde weiter, C bleibt.
+        stage.drag(from: m.point(1, 14.5), to: m.point(3, 15.5), release: false)
+        stage.picture("31-mehrere-ziehen")
+        stage.mouse(.leftMouseUp, m.point(3, 15.5)); stage.settle(0.4)
+        #expect(a.day == day(3) && a.studyTime == time(15, 0, 60) && b.day == day(4) && b.studyTime == time(16, 0, 60))
+        #expect(c.day == day(3) && c.studyTime == time(10, 0, 60))
+        // Am Rand hält der erste alle auf: B ist nach zwei Tagen am Sonntag, also geht auch A nur zwei weiter.
+        stage.drag(from: m.point(3, 15.5), to: m.point(6, 15.5))
+        #expect(a.day == day(5) && b.day == day(6))
+
+        // ⌘ nimmt B wieder heraus und C dazu; ⌫ entfernt A und C.
+        stage.click(m.point(6, 16.5), flags: .command)
+        stage.click(m.point(3, 10.5), flags: .command)
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: stage.window.windowNumber,
+                                   context: nil, characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: false, keyCode: 51)!
+        stage.window.sendEvent(key); stage.settle(0.4)
+        #expect(!a.isPresent && b.isPresent && !c.isPresent)
+        // Ein einfacher Klick wählt wieder nur einen.
+        stage.click(m.point(6, 16.5))
+        stage.window.sendEvent(key); stage.settle(0.4)
+        #expect(!b.isPresent)
+    }
+
+    /// Vorschläge eines Tags: ⇧ wählt alles dazwischen, der Knopf nimmt alles zusammen vor.
+    @Test func suggestionsArePickedTogether() throws {
+        PlanFilter.shared.showAll()
+        PlanFilter.shared.order = .urgency
+        let suggestions = semester.planSuggestions(today: today, for: day(3))
+        let candidates = suggestions.flatMap(\.candidates)
+        #expect(candidates.count >= 4)
+        let picker = SuggestionPicker()
+        let view = VStack(alignment: .leading, spacing: 0) {
+            ForEach(suggestions) { SuggestionRows(semester: semester, group: $0, day: day(3), picker: picker, visible: candidates) }
+            Spacer()
+            SuggestionSelectionBar(semester: semester, day: day(3), picker: picker, visible: candidates)
+        }
+        let stage = Stage(view.environment(\.today, today).modelContainer(container), size: CGSize(width: 700, height: 420))
+        defer { stage.close() }
+        // Zeilen anhand ihrer Lage: alle gleich hoch, ohne Abstand.
+        let height: CGFloat = 21
+        func row(_ index: Int) -> CGPoint { CGPoint(x: 300, y: height * (CGFloat(index) + 0.5)) }
+        stage.click(row(0), flags: .command)
+        #expect(picker.selection.count == 1 && semester.plan(on: day(3)).isEmpty)
+        stage.click(row(2), flags: .shift)
+        #expect(picker.selection.count == 3)
+        stage.picture("32-vorschlaege")
+        // Solange etwas ausgewählt ist, erweitert auch der einfache Klick.
+        stage.click(row(1))
+        #expect(picker.selection.count == 2 && semester.plan(on: day(3)).isEmpty)
+        picker.selection.select(only: nil); stage.settle()
+        stage.click(row(0))
+        #expect(semester.plan(on: day(3)).count == 1)
     }
 
     @Test func droppingFromThePoolPlansAtThatTime() throws {

@@ -392,7 +392,8 @@ struct GridDropDelegate: DropDelegate {
         let minute = Double(info.location.y / hourHeight) * 60
         if let block = block(column, minute) { return (block, Int(minute)) }
         // Der Mauszeiger sitzt knapp unter der Oberkante.
-        return (.placed(column: column, at: minute - Double(8 / hourHeight) * 60, step: step), nil)
+        let length = PlanDrag.current.map { drag in if case .many = drag.source { min(max(drag.source.estimatedMinutes, 15), 24 * 60) } else { 60 } } ?? 60
+        return (.placed(column: column, at: minute - Double(8 / hourHeight) * 60, minutes: length, step: step), nil)
     }
 
     func validateDrop(info: DropInfo) -> Bool { PlanDrag.current != nil }

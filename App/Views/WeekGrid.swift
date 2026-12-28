@@ -14,7 +14,7 @@ struct WeekGrid: View {
     @Environment(\.modelContext) private var context
 
     /// Ein Klick wählt aus, erst der Doppelklick öffnet das Popover.
-    @State private var selectedItem: String?
+    @State private var selection = MultiSelection<String>()
     @State private var editedItem: String?
     /// Damit ⌫, ↩ und esc für den ausgewählten Termin gelten.
     @FocusState private var isFocused: Bool
@@ -40,6 +40,8 @@ struct WeekGrid: View {
         var slot: GridSlot
         /// Nur beim Ziehen einer Linie: die neuen Längen.
         var shares: [Int]?
+        /// Ziehen alle Ausgewählten mit?
+        var isGroup = false
     }
 
     var body: some View {
@@ -100,15 +102,24 @@ struct WeekGrid: View {
         .focusEffectDisabled()
         .focused($isFocused)
         .onDeleteCommand(perform: removeSelected)
-        .onExitCommand { selectedItem = nil }
+        .onExitCommand { selection.select(only: nil) }
         .onKeyPress(.return) {
-            guard let selectedItem else { return .ignored }
-            editedItem = selectedItem
+            guard selection.count == 1, let id = selection.ids.first else { return .ignored }
+            editedItem = id
             return .handled
         }
         .onAppear { zoom.scroll(toMinute: 7 * 60) }
+        .overlay(alignment: .bottom) {
+            let picked = selectedPlanItems
+            if selection.count > 1 {
+                SelectionBar(count: selection.count) { select(nil) } actions: {
+                    if picked.isEmpty { Text("Ziehen verschiebt sie zusammen").foregroundStyle(.secondary) } else { PlanItemsActions(semester: semester, items: picked) { select(nil) } }
+                }
+                .frame(maxWidth: 480)
+            }
+        }
         .onChange(of: days) {
-            selectedItem = nil
+            selection.select(only: nil)
             draft = nil
             draftIsOpen = false
         }
@@ -129,7 +140,7 @@ struct WeekGrid: View {
             .onChanged { value in
                 let column = Int(value.startLocation.x / width)
                 guard (firstOpen..<7).contains(column) else { return }
-                selectedItem = nil
+                selection.select(only: nil)
                 draftIsOpen = false
                 draft = .drawn(column: column, from: minutes(value.startLocation.y), to: minutes(value.location.y), step: zoom.grid.step)
             }
@@ -150,26 +161,28 @@ struct WeekGrid: View {
     // MARK: Termine
 
     private func block(_ item: WeekItem, lane: (Int, Int), width: CGFloat, firstOpen: Int) -> some View {
-        let active = drag?.id == item.id ? drag : nil
-        let slot = active?.slot ?? item.slot
+        let isLeader = drag?.id == item.id
+        // Von den Mitgezogenen zeigt jeder schon, wo er landet.
+        let active = isLeader || (drag?.isGroup == true && item.isMovable && selection.contains(item.id)) ? drag : nil
+        let slot = isLeader || active == nil ? active?.slot ?? item.slot
+            : item.slot.offset(columns: active!.slot.column - active!.origin.column, minutes: active!.slot.start - active!.origin.start)
         let height = max(18, y(slot.minutes) - 1)
         // Beim Ziehen über die ganze Spaltenbreite und obenauf.
         let staysInLane = active == nil || active?.shares != nil
         let share = staysInLane ? (width - 3) / CGFloat(lane.1) : width - 3
         let x = CGFloat(slot.column) * width + 2 + (staysInLane ? CGFloat(lane.0) * share : 0)
         let isMoving = active.map { $0.shares == nil } ?? false
-        return WeekBlock(item: item, slot: slot, height: height, isDragged: isMoving, isSelected: selectedItem == item.id, sections: sections(of: item, slot: slot, shares: active?.shares))
+        return WeekBlock(item: item, slot: slot, height: height, isDragged: isMoving, isSelected: selection.contains(item.id), sections: sections(of: item, slot: slot, shares: active?.shares))
             .overlay(alignment: .top) { dividers(of: item, shares: active?.shares) }
             .overlay(alignment: .top) { handle(for: item, height: height) }
             .overlay(alignment: .bottom) { handle(for: item, height: height) }
             .frame(width: max(8, share - 2), height: height, alignment: .topLeading)
-            .contentShape(Rectangle())
-            .onTapGesture { select(item.id) }
+            .onClick { select(item.id) } command: { toggle(item.id) } shift: { toggle(item.id) }
             // Gleichzeitig statt danach: So wartet der einfache Klick nicht ab, ob noch ein zweiter kommt.
             .simultaneousGesture(TapGesture(count: 2).onEnded { editedItem = item.id })
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("week"))
                 .onChanged { value in
-                    if selectedItem != item.id { select(item.id) }
+                    if !selection.contains(item.id) { select(item.id) }
                     let top = y(item.slot.start)
                     let kind = drag?.id == item.id ? drag!.kind : kind(at: value.startLocation.y - top, height: max(18, y(item.slot.minutes) - 1), item: item)
                     let delta = minutes(value.translation.height)
@@ -187,6 +200,13 @@ struct WeekGrid: View {
                     case .end: item.slot.resizedEnd(by: delta, step: zoom.grid.step)
                     case .divider: item.slot
                     }
+                    let group = kind == .move ? movableSelection : []
+                    if group.count > 1 {
+                        let offset = GridSlot.groupOffset(of: group.map(\.slot), columns: next.column - item.slot.column, minutes: next.start - item.slot.start, within: min(firstOpen, 6)...6)
+                        let slot = item.slot.offset(columns: offset.columns, minutes: offset.minutes)
+                        if drag?.slot != slot || drag?.id != item.id { drag = ActiveDrag(id: item.id, kind: kind, origin: item.slot, slot: slot, isGroup: true) }
+                        return
+                    }
                     if drag?.slot != next || drag?.id != item.id { drag = ActiveDrag(id: item.id, kind: kind, origin: item.slot, slot: next) }
                 }
                 .onEnded { _ in
@@ -194,7 +214,11 @@ struct WeekGrid: View {
                         if let shares = drag.shares, case .studyBlock(let block) = item.content {
                             block.setShares(shares)
                         } else if drag.slot != drag.origin {
-                            commit(item, to: drag.slot)
+                            if drag.isGroup {
+                                commit(movableSelection, columns: drag.slot.column - drag.origin.column, minutes: drag.slot.start - drag.origin.start)
+                            } else {
+                                commit(item, to: drag.slot)
+                            }
                         }
                     }
                     drag = nil
@@ -205,7 +229,7 @@ struct WeekGrid: View {
             .contextMenu { menu(for: item) }
             .offset(x: x, y: y(slot.start))
             // Der ausgewählte liegt über denen, die er überschneidet.
-            .zIndex(active != nil ? 2 : selectedItem == item.id ? 1 : 0)
+            .zIndex(active != nil ? 2 : selection.contains(item.id) ? 1 : 0)
             .help(active == nil ? item.tooltip : "")
     }
 
@@ -253,17 +277,36 @@ struct WeekGrid: View {
     }
 
     private func commit(_ item: WeekItem, to slot: GridSlot) {
+        withAnimation(.snappy(duration: 0.15)) { selection.select(only: move(item, to: slot)) }
+    }
+
+    private func commit(_ items: [WeekItem], columns: Int, minutes: Int) {
+        // In Zugrichtung die vordersten zuerst: Sonst landete die Lernzeit von Montag in der von Dienstag, bevor die weiterzieht.
+        let ordered = items.sorted { columns > 0 ? $0.slot.column > $1.slot.column : $0.slot.column < $1.slot.column }
         withAnimation(.snappy(duration: 0.15)) {
-            switch item.content {
-            case .item(let planItem):
-                semester.place(.item(planItem), on: days[slot.column], at: slot.time, today: today, in: context)
-                selectedItem = "sache/\(planItem.calendarKey)"
-            case .studyBlock:
-                semester.moveStudyBlock(from: days[item.slot.column], to: days[slot.column], time: slot.time, today: today, in: context)
-                selectedItem = "lernen/\(BackupCodec.dayString(days[slot.column]))"
-            case .other: break
-            }
+            selection.select(ordered.compactMap { move($0, to: $0.slot.offset(columns: columns, minutes: minutes)) })
         }
+    }
+
+    /// Gibt die Kennung zurück, unter der der Termin danach steht.
+    private func move(_ item: WeekItem, to slot: GridSlot) -> String? {
+        switch item.content {
+        case .item(let planItem):
+            semester.place(.item(planItem), on: days[slot.column], at: slot.time, today: today, in: context)
+            return "sache/\(planItem.calendarKey)"
+        case .studyBlock:
+            semester.moveStudyBlock(from: days[item.slot.column], to: days[slot.column], time: slot.time, today: today, in: context)
+            return "lernen/\(BackupCodec.dayString(days[slot.column]))"
+        case .other:
+            return nil
+        }
+    }
+
+    private var movableSelection: [WeekItem] { items.filter { selection.contains($0.id) && $0.isMovable } }
+
+    /// Ausgewählte einzelne Sachen, ohne Lernblöcke und Termine aus anderen Kalendern.
+    private var selectedPlanItems: [PlanItem] {
+        items.compactMap { item in if selection.contains(item.id), case .item(let planItem) = item.content { planItem } else { nil } }
     }
 
     @ViewBuilder
@@ -288,6 +331,16 @@ struct WeekGrid: View {
 
     @ViewBuilder
     private func menu(for item: WeekItem) -> some View {
+        let picked = selectedPlanItems
+        if picked.count > 1, selection.contains(item.id) {
+            PlanItemsActions(semester: semester, items: picked) { select(nil) }
+        } else {
+            singleMenu(for: item)
+        }
+    }
+
+    @ViewBuilder
+    private func singleMenu(for item: WeekItem) -> some View {
         Button("Öffnen …") {
             select(item.id)
             editedItem = item.id
@@ -304,18 +357,26 @@ struct WeekGrid: View {
     }
 
     private func select(_ id: String?) {
-        selectedItem = id
+        selection.select(only: id)
+        isFocused = true
+    }
+
+    /// Im Raster gibt es keine Reihenfolge von oben nach unten, deshalb nehmen ⇧ und ⌘ beide einen Termin dazu oder weg.
+    private func toggle(_ id: String) {
+        selection.keep(only: items.map(\.id))
+        selection.toggle(id)
         isFocused = true
     }
 
     /// ⌫ entfernt nur einzelne Sachen, nie einen ganzen Lernblock und nichts aus anderen Kalendern. ⌘Z holt sie zurück.
     private func removeSelected() {
-        guard let item = items.first(where: { $0.id == selectedItem }), case .item(let planItem) = item.content else {
+        let picked = selectedPlanItems
+        guard !picked.isEmpty else {
             NSSound.beep()
             return
         }
-        withAnimation(.snappy) { semester.removeFromPlan(planItem) }
-        selectedItem = nil
+        withAnimation(.snappy) { for item in picked { semester.removeFromPlan(item) } }
+        selection.select(only: nil)
     }
 
     // MARK: Neues und Vorschau

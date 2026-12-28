@@ -39,6 +39,7 @@
 		85B0D3AAAD607FF64C20048C /* Counted.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6914583B603FDE3E59102176 /* Counted.swift */; };
 		8D0D9CC4F1B0ABA3CB4B207E /* Color+Hex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 665949038D9DB69D1A5AF39F /* Color+Hex.swift */; };
 		98183DA3AF61B787F7AD9B1F /* CourseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A38B7EE43EC7DE4B0FBC46 /* CourseView.swift */; };
+		A5D5CC8C631780A28A33688D /* PlanFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9F4BB1E7F174D24F377031 /* PlanFilter.swift */; };
 		B1C4F01C15DCD14D306000C5 /* UndoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05857E6CBDFC321A5D3C1FF1 /* UndoRecorder.swift */; };
 		B3C8643BFD072FE661D48766 /* PatchApplier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337DC265BC8E2CEAEC6336B3 /* PatchApplier.swift */; };
 		B59265199FCA7478AC3FE42F /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 211402F5EC0C50A7CCD02543 /* ContentView.swift */; };
@@ -80,6 +81,7 @@
 		1845F13A4B478EEAD92570AF /* CalendarSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarSync.swift; sourceTree = "<group>"; };
 		1A7AFC1A0C8AB6D990D244E1 /* PlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanView.swift; sourceTree = "<group>"; };
 		211402F5EC0C50A7CCD02543 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		2B9F4BB1E7F174D24F377031 /* PlanFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanFilter.swift; sourceTree = "<group>"; };
 		2EEE25C09F8FD5A7A9300FDD /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
 		337DC265BC8E2CEAEC6336B3 /* PatchApplier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchApplier.swift; sourceTree = "<group>"; };
 		38347954CE0C07F8B956D84F /* CalendarImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarImport.swift; sourceTree = "<group>"; };
@@ -193,6 +195,7 @@
 				4D683EA89C7D950C284C3B80 /* MenuBarView.swift */,
 				ABE0E60F753B5E66A3D47919 /* NodeView.swift */,
 				0679E1EEF4261C81E2C7D5B5 /* OverviewView.swift */,
+				2B9F4BB1E7F174D24F377031 /* PlanFilter.swift */,
 				92B20ED14B62866290490B30 /* PlanPool.swift */,
 				1A7AFC1A0C8AB6D990D244E1 /* PlanView.swift */,
 				113E52885B4E2CF89347D9CE /* SidebarView.swift */,
@@ -401,6 +404,7 @@
 				D1E7B4B79951CD6A247C01C5 /* OverviewView.swift in Sources */,
 				B3C8643BFD072FE661D48766 /* PatchApplier.swift in Sources */,
 				E5C6E4BB22C12F03B6051EFE /* Plan+Logic.swift in Sources */,
+				A5D5CC8C631780A28A33688D /* PlanFilter.swift in Sources */,
 				C02603503D0F780B57BB4975 /* PlanPool.swift in Sources */,
 				C3AE04268B2564AAB457AED3 /* PlanView.swift in Sources */,
 				299B7AA5E89DB8056DF340A6 /* Reminders.swift in Sources */,
@@ -597,7 +601,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 35;
+				CURRENT_PROJECT_VERSION = 36;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -612,7 +616,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 35;
+				MARKETING_VERSION = 36;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
 				PRODUCT_NAME = Lernstand;
@@ -649,7 +653,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 35;
+				CURRENT_PROJECT_VERSION = 36;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -664,7 +668,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 35;
+				MARKETING_VERSION = 36;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
 				PRODUCT_NAME = Lernstand;

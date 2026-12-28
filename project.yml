@@ -32,8 +32,8 @@ targets:
         PRODUCT_MODULE_NAME: SemesterProgress
         # Der frühere Name bleibt in Kennung, Datenordner und Adressen: Daran hängen Daten, Einstellungen und die Kalender-Freigabe.
         PRODUCT_BUNDLE_IDENTIFIER: local.paul.SemesterProgress
-        MARKETING_VERSION: "35"
-        CURRENT_PROJECT_VERSION: "35"
+        MARKETING_VERSION: "36"
+        CURRENT_PROJECT_VERSION: "36"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Lernstand
         INFOPLIST_KEY_CFBundleDevelopmentRegion: de
