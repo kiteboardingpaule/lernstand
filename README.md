@@ -36,3 +36,7 @@ Alles bleibt auf deinem Mac, es gibt kein Konto und keinen Server. Nur wenn du d
 ## Mehr
 
 Alle Funktionen, die Dateiformate und das Bauen aus dem Quelltext stehen im [Handbuch](docs/HANDBUCH.md).
+
+## Lizenz
+
+[MIT](LICENSE): Du darfst die App und den Quelltext frei nutzen, ändern und weitergeben, solange der Lizenztext dabeibleibt. Ohne Gewähr.
