@@ -17,7 +17,7 @@ configuration=Debug
 xcodebuild -project SemesterProgress.xcodeproj -scheme SemesterProgress -configuration $configuration \
     -derivedDataPath build.noindex -destination 'platform=macOS' -quiet build
 
-app="build.noindex/Build/Products/$configuration/Semester Progress.app"
+app="build.noindex/Build/Products/$configuration/Lernstand.app"
 echo "Gebaut: $app"
 
 if [[ "${1:-}" == "--install" ]]; then
@@ -29,13 +29,14 @@ if [[ "${1:-}" == "--install" ]]; then
     else
         echo "Zertifikat „$identity“ fehlt: nur ad hoc signiert, macOS fragt wieder nach dem Kalender-Zugriff" >&2
     fi
-    rm -rf "/Applications/Semester Progress.app"
+    # Bis Version 34 hieß die App „Semester Progress“.
+    rm -rf "/Applications/Lernstand.app" "/Applications/Semester Progress.app"
     cp -R "$app" /Applications/
     # Nur die installierte Kopie bei macOS anmelden, die im Build-Ordner abmelden.
     lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-    for copy in build.noindex/Build/Products/*/"Semester Progress.app"; do
+    for copy in build.noindex/Build/Products/*/"Lernstand.app"; do
         "$lsregister" -u "$copy" 2>/dev/null || true
     done
-    "$lsregister" -f "/Applications/Semester Progress.app"
-    echo "Installiert: /Applications/Semester Progress.app"
+    "$lsregister" -f "/Applications/Lernstand.app"
+    echo "Installiert: /Applications/Lernstand.app"
 fi

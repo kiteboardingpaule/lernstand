@@ -105,5 +105,6 @@ enum DailyRoutine {
         AutoBackup.shared.runIfNeeded(context, today: today)
         for semester in context.liveSemesters() where semester.isActive { semester.refreshCatchUp(today: today, in: context) }
         CalendarSync.shared.schedule()
+        Updater.shared.checkIfDue()
     }
 }

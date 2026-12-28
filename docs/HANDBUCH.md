@@ -89,7 +89,11 @@ Einstellbar sind Lerntage und Lernzeit je Wochentag, Tage zum Wiederholen vor je
 
 **Automatische Sicherung:** einmal am Tag als JSON nach `~/Library/Application Support/SemesterProgress/Automatische Sicherungen`, die letzten 14 Tage bleiben. Zurück geht es unter Einstellungen → Sicherung; direkt davor legt die App den aktuellen Stand als „Vor dem Wiederherstellen …“ dazu. Die Dateien lassen sich auch normal importieren.
 
-**Beta:** `scripts/beta.sh` installiert „Semester Progress Beta“ mit eigener Kennung und eigenen Daten (`~/Library/Application Support/SemesterProgress-Beta`), beim ersten Mal eine Kopie der echten. `--frische-daten` kopiert neu und hebt die alten Beta-Daten daneben auf.
+**Name:** Bis Version 34 hieß die App „Semester Progress“. Kennung (`local.paul.SemesterProgress`), Datenordner, Adressen (`semesterprogress://`), Dateiformat und Zertifikat heißen weiter so, denn daran hängen Daten, Einstellungen und die Kalender-Freigabe. Ein Kalender mit dem alten Namen wird beim nächsten Abgleich umbenannt.
+
+**Installieren und Aktualisieren:** Es soll genau eine Kopie geben, `/Applications/Lernstand.app`. Wird eine andere geöffnet (z. B. aus „Downloads“), ersetzt sie die installierte, wenn sie neuer ist, sonst öffnet sie die installierte; die alte landet im Papierkorb. Kopien aus dem Bau-Ordner ersetzen nie etwas (`Installation.swift`). Einmal am Tag fragt die App GitHub nach dem neuesten Release (`Updater.swift`, abschaltbar in den Einstellungen, von Hand über das App-Menü). Ein Klick lädt `Lernstand.zip`, prüft Kennung, Version und ob die Signatur vom selben Zertifikat stammt, ersetzt die App und startet neu. Selbst gebaute Kopien ohne dieses Zertifikat lassen sich deshalb so nicht aktualisieren.
+
+**Beta:** `scripts/beta.sh` installiert „Lernstand Beta“ mit eigener Kennung und eigenen Daten (`~/Library/Application Support/SemesterProgress-Beta`), beim ersten Mal eine Kopie der echten. `--frische-daten` kopiert neu und hebt die alten Beta-Daten daneben auf.
 
 **Ausprobieren ohne Risiko:** `scripts/probe.sh <Ordner>` startet „Semester Probe“, eine Kopie der App mit eigener Kennung und einer Kopie der echten Daten.
 

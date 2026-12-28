@@ -154,7 +154,7 @@ struct MenuBarContent: View {
 
             Divider()
             HStack {
-                Button("Semester Progress öffnen") {
+                Button("Lernstand öffnen") {
                     openWindow(id: "main")
                     NSApp.activate()
                 }

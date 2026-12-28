@@ -70,10 +70,13 @@ final class CalendarSync {
     /// So lange ruht ein neu angelegter Termin, bevor die App ihn übernimmt: Vielleicht wird der Titel noch getippt.
     private static let settleTime: TimeInterval = 20
 
-    /// „Semester Progress“, in der Beta entsprechend anders, damit sich beide nicht in die Quere kommen.
+    /// „Lernstand“, in der Beta entsprechend anders, damit sich beide nicht in die Quere kommen.
     nonisolated static var calendarName: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Semester Progress"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Lernstand"
     }
+
+    /// So hieß die App bis Version 34, und so heißt der Kalender noch, wenn er damals angelegt wurde.
+    nonisolated private static let formerName = "Semester Progress"
 
     private init() { updatePermission() }
 
@@ -345,12 +348,13 @@ final class CalendarSync {
     private func ownCalendar(creating: Bool) throws -> EKCalendar? {
         let defaults = UserDefaults.standard
         if let id = defaults.string(forKey: Self.calendarIDKey), let calendar = store.calendar(withIdentifier: id), calendar.allowsContentModifications {
-            return calendar
+            return try adoptingName(calendar)
         }
         // Nach dem ersten Abgleich mit iCloud kann die Kennung eine andere sein.
-        if let calendar = store.calendars(for: .event).first(where: { $0.title == Self.calendarName && $0.allowsContentModifications }) {
+        if let calendar = store.calendars(for: .event).filter({ $0.allowsContentModifications && ($0.title == Self.calendarName || $0.title == Self.formerName && !AppSettings.isBeta) })
+            .max(by: { $0.title != Self.calendarName && $1.title == Self.calendarName }) {
             defaults.set(calendar.calendarIdentifier, forKey: Self.calendarIDKey)
-            return calendar
+            return try adoptingName(calendar)
         }
         guard creating else { return nil }
 
@@ -373,6 +377,15 @@ final class CalendarSync {
             } catch { failure = error }
         }
         throw failure ?? CocoaError(.featureUnsupported)
+    }
+
+    /// Der Kalender zieht beim Umbenennen der App mit; hat der Nutzer ihm selbst einen Namen gegeben, bleibt der.
+    private func adoptingName(_ calendar: EKCalendar) throws -> EKCalendar {
+        if calendar.title == Self.formerName, !AppSettings.isBeta {
+            calendar.title = Self.calendarName
+            try store.saveCalendar(calendar, commit: true)
+        }
+        return calendar
     }
 
     /// Nach dem Ausschalten: Steht gar nichts mehr drin, auch nichts Vergangenes oder Eigenes, kann der Kalender weg.
@@ -402,7 +415,8 @@ final class CalendarSync {
     var sources: [Source] {
         _ = revision
         guard permission == .granted else { return [] }
-        return store.calendars(for: .event).filter { $0.title != Self.calendarName }
+        let own = UserDefaults.standard.string(forKey: Self.calendarIDKey)
+        return store.calendars(for: .event).filter { $0.calendarIdentifier != own && $0.title != Self.calendarName }
             .map { Source(id: $0.calendarIdentifier, name: $0.title, account: $0.source.title, color: Color(cgColor: $0.cgColor)) }
             .sorted { ($0.account, $0.name) < ($1.account, $1.name) }
     }

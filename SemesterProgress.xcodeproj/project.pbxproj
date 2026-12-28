@@ -46,7 +46,9 @@
 		C02603503D0F780B57BB4975 /* PlanPool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B20ED14B62866290490B30 /* PlanPool.swift */; };
 		C3AE04268B2564AAB457AED3 /* PlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7AFC1A0C8AB6D990D244E1 /* PlanView.swift */; };
 		D1E7B4B79951CD6A247C01C5 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0679E1EEF4261C81E2C7D5B5 /* OverviewView.swift */; };
+		D493FCC5D470B3C30CBAE2E4 /* Installation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C17EBB2591D0C99EB1E3C148 /* Installation.swift */; };
 		DA8418B6AFF5A4D889F4FEBD /* Calendar+Logic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 011E3516C4C1B933F88176A0 /* Calendar+Logic.swift */; };
+		E336B72049A920B76A2EFBAF /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A677C891BB6481A753A5B7C /* Updater.swift */; };
 		E4C4829565EF6D2F740F1B4A /* Editors.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2AB65E4A64F187D33EF7BDD /* Editors.swift */; };
 		E5C6E4BB22C12F03B6051EFE /* Plan+Logic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78A7990B0EDD39BDAB21FDCE /* Plan+Logic.swift */; };
 		EA2A8239BD4883A41FE7423A /* SemesterCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4EC40718D1068CB5E77A2C81 /* SemesterCore */; };
@@ -89,6 +91,7 @@
 		4A105B6CA9B184C0048E73F4 /* WeekView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekView.swift; sourceTree = "<group>"; };
 		4D683EA89C7D950C284C3B80 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
 		5335DE55F0E9710727F615B7 /* WeekGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekGrid.swift; sourceTree = "<group>"; };
+		5A677C891BB6481A753A5B7C /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
 		5D2CF46EDE783FD01C1761A9 /* SemesterProgress.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SemesterProgress.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		665949038D9DB69D1A5AF39F /* Color+Hex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Hex.swift"; sourceTree = "<group>"; };
 		6914583B603FDE3E59102176 /* Counted.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Counted.swift; sourceTree = "<group>"; };
@@ -110,6 +113,7 @@
 		B3A38B7EE43EC7DE4B0FBC46 /* CourseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseView.swift; sourceTree = "<group>"; };
 		BE69F27FAC15673709BBB848 /* ExamsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamsView.swift; sourceTree = "<group>"; };
 		C0FFF75E2202EDE3452C74C0 /* SemesterProgressApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemesterProgressApp.swift; sourceTree = "<group>"; };
+		C17EBB2591D0C99EB1E3C148 /* Installation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Installation.swift; sourceTree = "<group>"; };
 		C26F2C104617F9DF46E625F1 /* AutoBackup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoBackup.swift; sourceTree = "<group>"; };
 		C2AB65E4A64F187D33EF7BDD /* Editors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editors.swift; sourceTree = "<group>"; };
 		CFC4045D9291AA42111B4298 /* CalendarLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarLink.swift; sourceTree = "<group>"; };
@@ -257,10 +261,12 @@
 				1845F13A4B478EEAD92570AF /* CalendarSync.swift */,
 				665949038D9DB69D1A5AF39F /* Color+Hex.swift */,
 				6914583B603FDE3E59102176 /* Counted.swift */,
+				C17EBB2591D0C99EB1E3C148 /* Installation.swift */,
 				982E7E54CA2F2BF4B3D4E541 /* Migration.swift */,
 				337DC265BC8E2CEAEC6336B3 /* PatchApplier.swift */,
 				2EEE25C09F8FD5A7A9300FDD /* Reminders.swift */,
 				05857E6CBDFC321A5D3C1FF1 /* UndoRecorder.swift */,
+				5A677C891BB6481A753A5B7C /* Updater.swift */,
 			);
 			path = Support;
 			sourceTree = "<group>";
@@ -385,6 +391,7 @@
 				E4C4829565EF6D2F740F1B4A /* Editors.swift in Sources */,
 				1FC71C4E7800680C5855E499 /* ExamsView.swift in Sources */,
 				B88F6021B8C3039E3F7AEB85 /* FocusView.swift in Sources */,
+				D493FCC5D470B3C30CBAE2E4 /* Installation.swift in Sources */,
 				497354113FE57546697ACB95 /* MarkdownView.swift in Sources */,
 				38AF0E2BB8E3BC38E1AD3928 /* MenuBarView.swift in Sources */,
 				FD2C60A6BAD1DDA595F2DA3A /* Migration.swift in Sources */,
@@ -405,6 +412,7 @@
 				33C97EE3D67A09CB28BDC78D /* TodoListView.swift in Sources */,
 				EF3BD560B0EDC9696EE163A4 /* TopicImportView.swift in Sources */,
 				B1C4F01C15DCD14D306000C5 /* UndoRecorder.swift in Sources */,
+				E336B72049A920B76A2EFBAF /* Updater.swift in Sources */,
 				62AB3173A5DBAD88C4C512A4 /* WeekGrid.swift in Sources */,
 				5E9444A5DFB23ED5B21D4A75 /* WeekView.swift in Sources */,
 				510C9C21DA959A47454D6866 /* WeekZoom.swift in Sources */,
@@ -515,7 +523,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgressTests;
 				SDKROOT = macosx;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Semester Progress.app/Contents/MacOS/Semester Progress";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lernstand.app/Contents/MacOS/Lernstand";
 			};
 			name = Release;
 		};
@@ -589,14 +597,14 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 34;
+				CURRENT_PROJECT_VERSION = 35;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDevelopmentRegion = de;
-				INFOPLIST_KEY_CFBundleDisplayName = "Semester Progress";
+				INFOPLIST_KEY_CFBundleDisplayName = Lernstand;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Damit deine Lernzeiten in einem eigenen Kalender stehen und du beim Planen siehst, was sonst ansteht. Andere Termine werden nur gelesen.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
@@ -604,10 +612,10 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 34;
+				MARKETING_VERSION = 35;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
-				PRODUCT_NAME = "Semester Progress";
+				PRODUCT_NAME = Lernstand;
 				SDKROOT = macosx;
 				SWIFT_VERSION = 5.0;
 			};
@@ -630,7 +638,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgressTests;
 				SDKROOT = macosx;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Semester Progress.app/Contents/MacOS/Semester Progress";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lernstand.app/Contents/MacOS/Lernstand";
 			};
 			name = Debug;
 		};
@@ -641,14 +649,14 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 34;
+				CURRENT_PROJECT_VERSION = 35;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDevelopmentRegion = de;
-				INFOPLIST_KEY_CFBundleDisplayName = "Semester Progress";
+				INFOPLIST_KEY_CFBundleDisplayName = Lernstand;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Damit deine Lernzeiten in einem eigenen Kalender stehen und du beim Planen siehst, was sonst ansteht. Andere Termine werden nur gelesen.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
@@ -656,10 +664,10 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 34;
+				MARKETING_VERSION = 35;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
-				PRODUCT_NAME = "Semester Progress";
+				PRODUCT_NAME = Lernstand;
 				SDKROOT = macosx;
 				SWIFT_VERSION = 5.0;
 			};

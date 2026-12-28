@@ -63,6 +63,7 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) { UpdateBanner() }
         .confirmationDialog("Fach löschen?", isPresented: Binding(get: { courseToDelete != nil }, set: { if !$0 { courseToDelete = nil } }),
                             presenting: courseToDelete) { course in
             Button("„\(course.name)“ löschen", role: .destructive) {

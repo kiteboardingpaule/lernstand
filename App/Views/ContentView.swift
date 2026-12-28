@@ -307,7 +307,7 @@ struct WelcomeView: View {
             Image(systemName: "graduationcap")
                 .font(.system(size: 48))
                 .foregroundStyle(.tint)
-            Text("Semester Progress")
+            Text("Lernstand")
                 .font(.largeTitle.bold())
             Text("Leg ein Semester an oder importier eine Setup-Datei mit deinen Fächern.")
                 .foregroundStyle(.secondary)

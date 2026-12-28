@@ -11,7 +11,6 @@ struct SemesterProgressApp: App {
 
     init() {
         if !AppSettings.isRunningTests {
-            if AppSettings.trialStoreURL == nil, !AppSettings.isBeta { SingleInstance.handOffIfNeeded() }
             UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
             // Die Tests laufen in derselben App mit unsichtbarem Symbol, und macOS merkt sich
             // das unter diesem Schlüssel. Maßgeblich ist die eigene Einstellung.
@@ -22,6 +21,8 @@ struct SemesterProgressApp: App {
     }
 
     let container: ModelContainer = {
+        // Vor dem Öffnen der Datenbank: Läuft noch eine alte Version, soll sie erst zu Ende sichern.
+        Installation.prepare()
         let schema = Schema([Semester.self, Course.self, Channel.self, Node.self, TodoItem.self, Exam.self, PlanItem.self])
         let folder = AppSettings.dataFolder
         do {
@@ -45,7 +46,7 @@ struct SemesterProgressApp: App {
     }()
 
     var body: some Scene {
-        Window("Semester Progress", id: "main") {
+        Window("Lernstand", id: "main") {
             ContentView()
                 .frame(minWidth: 760, minHeight: 480)
         }
@@ -67,48 +68,6 @@ struct SemesterProgressApp: App {
             SettingsView()
                 .modelContainer(container)
         }
-    }
-}
-
-/// Es soll nur eine Semester Progress laufen, sonst stehen zwei Symbole in der Menüleiste und
-/// zwei Prozesse schreiben in dieselbe Datenbank. Gestartet wird außerdem immer die installierte
-/// Kopie, auch wenn Spotlight oder eine Mitteilung die aus dem Build-Ordner erwischt.
-enum SingleInstance {
-    static let installedURL = URL(filePath: "/Applications/Semester Progress.app", directoryHint: .isDirectory)
-
-    static func handOffIfNeeded() {
-        let me = NSRunningApplication.current
-        let isInstalled = isInstalledCopy(Bundle.main.bundleURL)
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-            .filter { $0.processIdentifier != me.processIdentifier && !$0.isTerminated }
-        for other in others {
-            if isInstalled, !isInstalledCopy(other.bundleURL) {
-                // Die installierte Kopie hat Vorrang: eine Kopie aus dem Build-Ordner soll gehen.
-                other.terminate()
-            } else if let url = other.bundleURL {
-                // Wie ein Klick aufs Dock-Symbol: holt die laufende App mit ihrem Fenster nach vorn.
-                open(url, newInstance: false)
-                exit(0)
-            }
-        }
-        if !isInstalled, FileManager.default.fileExists(atPath: installedURL.path) {
-            // Neue Instanz erzwingen, sonst aktiviert macOS nur diesen Prozess mit derselben Kennung.
-            open(installedURL, newInstance: true)
-            exit(0)
-        }
-    }
-
-    private static func isInstalledCopy(_ url: URL?) -> Bool {
-        url?.standardizedFileURL.path == installedURL.standardizedFileURL.path
-    }
-
-    /// Wartet kurz, damit die Anfrage sicher ankommt, bevor dieser Prozess endet.
-    private static func open(_ url: URL, newInstance: Bool) {
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = newInstance
-        let done = DispatchSemaphore(value: 0)
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in done.signal() }
-        _ = done.wait(timeout: .now() + 3)
     }
 }
 
@@ -197,6 +156,7 @@ private struct GeneralSettingsView: View {
                 Text("Mitteilung 2 Tage und 1 Tag vor jeder Frist, die noch nicht abgehakt ist.")
             }
             BackupSection()
+            UpdateSection()
         }
         .formStyle(.grouped)
         .onChange(of: remindersEnabled) { Task { await ReminderScheduler.refresh(in: context) } }
@@ -298,6 +258,9 @@ struct AppCommands: Commands {
     @FocusedValue(\.appActions) private var actions
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Nach neuer Version suchen …") { Updater.shared.checkByHand() }
+        }
         CommandGroup(after: .newItem) {
             Button("Neues Fach …") { actions?.newCourse() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])

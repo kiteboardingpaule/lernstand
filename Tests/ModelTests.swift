@@ -1011,6 +1011,26 @@ import Testing
         #expect(exercises.estimatedMinutes == 75 && lectures.estimatedMinutes == 75)
     }
 
+    @Test func onlyNewerCopiesReplaceTheInstalledOne() throws {
+        func step(_ version: Int, installed: Int?, inPlace: Bool = false, development: Bool = false) -> Installation.Step {
+            Installation.step(isInstalledCopy: inPlace, isDevelopmentBuild: development, version: version, installed: installed)
+        }
+        #expect(step(35, installed: 34) == .install)
+        #expect(step(35, installed: 35) == .handOff && step(34, installed: 35) == .handOff)
+        #expect(step(35, installed: nil) == .offerInstall && step(35, installed: 35, inPlace: true) == .stay)
+        // Aus dem Bau-Ordner wird nie etwas ersetzt.
+        #expect(step(36, installed: 35, development: true) == .handOff && step(36, installed: nil, development: true) == .stay)
+
+        // So antwortet GitHub.
+        let json = #"{"tag_name":"v36","html_url":"https://github.com/x/y/releases/tag/v36","draft":false,"assets":[{"name":"Semester-Progress.zip","browser_download_url":"https://github.com/x/alt.zip"},{"name":"Lernstand.zip","browser_download_url":"https://github.com/x/neu.zip"}]}"#
+        let release = try JSONDecoder().decode(Updater.Release.self, from: Data(json.utf8))
+        #expect(release.version == 36 && release.download?.lastPathComponent == "neu.zip" && release.isNewer(than: 35) && !release.isNewer(than: 36))
+        // Ohne Datei zum Laden ist es kein Update.
+        #expect(!Updater.Release(tag: "v99", page: release.page, assets: []).isNewer(than: 35))
+        // Eine fremde App mit gültiger Signatur ersetzt nichts.
+        #expect(throws: Installation.Failure.self) { try Installation.verify(URL(filePath: "/System/Applications/Calculator.app"), isNewerThan: 0) }
+    }
+
     @Test func allTodosAreGroupedLikeTheSidebar() throws {
         let semester = try importSetup()
         let turbo = semester.sortedCourses[0]

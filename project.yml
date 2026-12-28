@@ -28,13 +28,14 @@ targets:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: App/Info.plist
-        PRODUCT_NAME: Semester Progress
+        PRODUCT_NAME: Lernstand
         PRODUCT_MODULE_NAME: SemesterProgress
+        # Der frühere Name bleibt in Kennung, Datenordner und Adressen: Daran hängen Daten, Einstellungen und die Kalender-Freigabe.
         PRODUCT_BUNDLE_IDENTIFIER: local.paul.SemesterProgress
-        MARKETING_VERSION: "34"
-        CURRENT_PROJECT_VERSION: "34"
+        MARKETING_VERSION: "35"
+        CURRENT_PROJECT_VERSION: "35"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Semester Progress
+        INFOPLIST_KEY_CFBundleDisplayName: Lernstand
         INFOPLIST_KEY_CFBundleDevelopmentRegion: de
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.education
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
@@ -62,7 +63,7 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         DEVELOPMENT_TEAM: ""
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Semester Progress.app/Contents/MacOS/Semester Progress"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Lernstand.app/Contents/MacOS/Lernstand"
         BUNDLE_LOADER: "$(TEST_HOST)"
 
 schemes:

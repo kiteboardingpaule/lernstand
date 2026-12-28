@@ -1,10 +1,10 @@
 <p align="center"><img src="docs/bilder/symbol.png" width="128" alt=""></p>
 
-<h1 align="center">Semester Progress</h1>
+<h1 align="center">Lernstand</h1>
 
 <p align="center">Mac-App, die zeigt, wo du im Semester stehst: Vorlesungen, Übungen und Abgaben abhaken, Rückstand sehen, Lernzeiten planen.</p>
 
-<p align="center"><b><a href="https://github.com/kiteboardingpaule/semester-progress/releases/latest/download/Semester-Progress.zip">⬇︎ Neueste Version herunterladen</a></b></p>
+<p align="center"><b><a href="https://github.com/kiteboardingpaule/lernstand/releases/latest/download/Lernstand.zip">⬇︎ Neueste Version herunterladen</a></b></p>
 
 ![Wochenansicht mit eingeteiltem Lernblock](docs/bilder/woche.png)
 
@@ -12,10 +12,11 @@
 
 Du brauchst einen Mac mit **macOS 26 oder neuer** (Apple-Menü → „Über diesen Mac“). Apple-Chip und Intel gehen beide.
 
-1. [Semester-Progress.zip herunterladen](https://github.com/kiteboardingpaule/semester-progress/releases/latest/download/Semester-Progress.zip) und per Doppelklick entpacken, falls Safari das nicht schon getan hat.
-2. **Semester Progress** in den Ordner **Programme** ziehen und dort doppelklicken.
+1. [Lernstand.zip herunterladen](https://github.com/kiteboardingpaule/lernstand/releases/latest/download/Lernstand.zip) und per Doppelklick entpacken, falls Safari das nicht schon getan hat.
+2. **Lernstand** doppelklicken.
 3. macOS blockiert die App beim ersten Mal. Klick auf **Fertig**, nicht auf „In den Papierkorb legen“.
-4. Öffne **Systemeinstellungen → Datenschutz & Sicherheit**, scroll nach unten und klick bei Semester Progress auf **Dennoch öffnen**. Einmal bestätigen, fertig.
+4. Öffne **Systemeinstellungen → Datenschutz & Sicherheit**, scroll nach unten und klick bei Lernstand auf **Dennoch öffnen**. Einmal bestätigen.
+5. Die App bietet an, sich in den Ordner **Programme** zu legen. Ist dort schon eine ältere Version, ersetzt sie die von selbst.
 
 Die Schritte 3 und 4 sind nur einmal nötig. macOS fragt nach, weil die App nicht bei Apple registriert ist (das kostet jährlich Geld). Mach das nur, wenn du der Person vertraust, von der du den Link hast. Der ganze Quelltext liegt hier offen.
 
@@ -27,11 +28,13 @@ Die Schritte 3 und 4 sind nur einmal nötig. macOS fragt nach, weil die App nich
 
 ## Aktualisieren
 
-Neue Version wie oben herunterladen, die App beenden (⌘Q) und die alte in „Programme“ ersetzen. Deine Daten bleiben erhalten. Die App meldet sich nicht von selbst, wenn es etwas Neues gibt.
+Die App schaut einmal am Tag nach und meldet sich unten in der Seitenleiste, wenn es etwas Neues gibt. Ein Klick auf **Aktualisieren** lädt die neue Version, ersetzt die alte und startet neu. Deine Daten bleiben erhalten.
+
+**Du hast noch „Semester Progress“?** So hieß die App bis Version 34, und die konnte sich noch nicht selbst aktualisieren. Lad Lernstand einmal wie oben herunter und öffne es: Es ersetzt die alte App und übernimmt alle Daten.
 
 ## Deine Daten
 
-Alles bleibt auf deinem Mac, es gibt kein Konto und keinen Server. Nur wenn du den Kalender-Abgleich einschaltest, stehen deine Lernzeiten auch in deinem Kalender. Eine Sicherung zum Mitnehmen machst du mit **Ablage → Exportieren …**.
+Alles bleibt auf deinem Mac, es gibt kein Konto und keinen eigenen Server. Nach neuen Versionen fragt die App bei GitHub, ohne etwas von dir zu übertragen (abschaltbar in den Einstellungen). Nur wenn du den Kalender-Abgleich einschaltest, stehen deine Lernzeiten auch in deinem Kalender. Eine Sicherung zum Mitnehmen machst du mit **Ablage → Exportieren …**.
 
 ## Mehr
 

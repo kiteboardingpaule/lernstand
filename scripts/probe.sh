@@ -10,7 +10,7 @@ xcodebuild -project SemesterProgress.xcodeproj -scheme SemesterProgress -derived
     -destination 'platform=macOS,arch=arm64' -quiet build
 app="$folder/Semester Probe.app"
 rm -rf "$app"
-ditto "build.noindex/Build/Products/Debug/Semester Progress.app" "$app"
+ditto "build.noindex/Build/Products/Debug/Lernstand.app" "$app"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier local.paul.SemesterProbe" -c "Set :CFBundleDisplayName Semester Probe" \
     -c "Delete :CFBundleURLTypes" \
     -c "Set :CFBundleName Semester Probe" "$app/Contents/Info.plist"

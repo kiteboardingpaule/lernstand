@@ -8,8 +8,8 @@ notes="${1:?Kurz beschreiben, was neu ist (oder --nur-packen)}"
 version=$(sed -nE 's/.*MARKETING_VERSION: "(.*)"/\1/p' project.yml)
 identity="Semester Progress lokal"
 out="build.noindex/release"
-app="$out/Semester Progress.app"
-zip="$out/Semester-Progress.zip"   # Immer derselbe Name: Darauf zeigt der Link in der README.
+app="$out/Lernstand.app"
+zip="$out/Lernstand.zip"   # Immer derselbe Name: Darauf zeigen der Link in der README und die Suche nach Updates (`Updater.swift`).
 
 if [[ "$notes" != "--nur-packen" ]]; then
     [[ -z "$(git status --porcelain)" ]] || { echo "Erst alles committen" >&2; exit 1; }
@@ -25,9 +25,9 @@ xcodebuild -project SemesterProgress.xcodeproj -scheme SemesterProgress -configu
     -derivedDataPath build.noindex -destination 'generic/platform=macOS' -quiet build
 rm -rf "$PWD/build.noindex/release"
 mkdir -p "$out"
-ditto "build.noindex/Build/Products/Release/Semester Progress.app" "$app"
+ditto "build.noindex/Build/Products/Release/Lernstand.app" "$app"
 # Debug-Angaben enthalten Ordnerpfade dieses Macs.
-strip -S "$app/Contents/MacOS/Semester Progress" 2>/dev/null
+strip -S "$app/Contents/MacOS/Lernstand" 2>/dev/null
 codesign --force --deep -s "$identity" "$app"
 codesign --verify --deep --strict "$app"
 if grep -rqa "/Users/" "$app"; then echo "In der App stehen noch Pfade dieses Macs" >&2; exit 1; fi
@@ -35,5 +35,7 @@ ditto -c -k --norsrc --noextattr --keepParent "$app" "$zip"
 echo "Gepackt: $zip (Version $version)"
 
 if [[ "$notes" != "--nur-packen" ]]; then
-    gh release create "v$version" "$zip" --target "$(git rev-parse HEAD)" --title "Semester Progress $version" --notes "$notes"
+    # Unter dem alten Namen noch einmal, damit früher verschickte Download-Links weiter gehen.
+    cp "$zip" "$out/Semester-Progress.zip"
+    gh release create "v$version" "$zip" "$out/Semester-Progress.zip" --target "$(git rev-parse HEAD)" --title "Lernstand $version" --notes "$notes"
 fi
