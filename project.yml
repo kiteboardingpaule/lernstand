@@ -22,6 +22,10 @@ targets:
       - path: Icon/AppIcon.icon
         type: file
         buildPhase: resources
+      # Wer die App bekommt, soll auch die Bedingungen bekommen.
+      - path: LICENSE
+        type: file
+        buildPhase: resources
     dependencies:
       - package: SemesterCore
     settings:
@@ -34,13 +38,13 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: local.paul.SemesterProgress
         # Muster 1.2.3: großer Umbau, neue Funktionen, Fehlerbehebungen. Darunter dieselbe Version als Zahl
         # (1.2.3 → 10203, siehe `AppVersion.swift`); `release.sh` und die Tests prüfen, dass beide zusammenpassen.
-        MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "10100"
+        MARKETING_VERSION: "1.1.1"
+        CURRENT_PROJECT_VERSION: "10101"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Lernstand
         INFOPLIST_KEY_CFBundleDevelopmentRegion: de
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.education
-        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Paul Christ. Nur für nicht-gewerbliche Nutzung (PolyForm Noncommercial 1.0.0)."
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: Damit deine Lernzeiten in einem eigenen Kalender stehen und du beim Planen siehst, was sonst ansteht. Andere Termine werden nur gelesen.
         SWIFT_VERSION: "5.0"
         # Lokal signieren reicht für den eigenen Mac.

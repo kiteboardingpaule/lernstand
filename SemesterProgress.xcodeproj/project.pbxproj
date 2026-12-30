@@ -30,6 +30,7 @@
 		4F37BB476619FA93B8505E01 /* CatchUp+Logic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076AD789A20BBD75629EA332 /* CatchUp+Logic.swift */; };
 		4F8FE9B5C32638FA3484352B /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 393DF6E73D55A169113F0882 /* CalendarView.swift */; };
 		510C9C21DA959A47454D6866 /* WeekZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846C9812FBB31A54F786DC06 /* WeekZoom.swift */; };
+		51223C71A073265E07BE4781 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 60AF1E4A331F7F04558927BA /* LICENSE */; };
 		512AC9041D86E3C719B5E0F8 /* CatchUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F8D598BD9226A1211CF028 /* CatchUpView.swift */; };
 		51D9E59FDE81F5588B19D098 /* StudyMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CF96464B94DB6F80854BF76 /* StudyMode.swift */; };
 		55BC818A2998ACB7A8AA58BC /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6816A7E5B24562D895F426FF /* AppVersion.swift */; };
@@ -113,6 +114,7 @@
 		5335DE55F0E9710727F615B7 /* WeekGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekGrid.swift; sourceTree = "<group>"; };
 		5A677C891BB6481A753A5B7C /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
 		5D2CF46EDE783FD01C1761A9 /* SemesterProgress.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SemesterProgress.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		60AF1E4A331F7F04558927BA /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		665949038D9DB69D1A5AF39F /* Color+Hex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Hex.swift"; sourceTree = "<group>"; };
 		6816A7E5B24562D895F426FF /* AppVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersion.swift; sourceTree = "<group>"; };
 		6914583B603FDE3E59102176 /* Counted.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Counted.swift; sourceTree = "<group>"; };
@@ -169,6 +171,7 @@
 		055A181BB9BC8C80F44F50AD = {
 			isa = PBXGroup;
 			children = (
+				60AF1E4A331F7F04558927BA /* LICENSE */,
 				A74552DE288701C9CEE6D393 /* App */,
 				2EDEFBEB502C862AA2003EDF /* Icon */,
 				1871704640E3B6735EDC3764 /* Packages */,
@@ -398,6 +401,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EDDD739C900435318C5966D0 /* AppIcon.icon in Resources */,
+				51223C71A073265E07BE4781 /* LICENSE in Resources */,
 				0423628FCFA0E53AAF1D1C1E /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -645,7 +649,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10100;
+				CURRENT_PROJECT_VERSION = 10101;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -655,12 +659,12 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Lernstand;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Damit deine Lernzeiten in einem eigenen Kalender stehen und du beim Planen siehst, was sonst ansteht. Andere Termine werden nur gelesen.";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Paul Christ. Nur für nicht-gewerbliche Nutzung (PolyForm Noncommercial 1.0.0).";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
 				PRODUCT_NAME = Lernstand;
@@ -697,7 +701,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10100;
+				CURRENT_PROJECT_VERSION = 10101;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -707,12 +711,12 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Lernstand;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Damit deine Lernzeiten in einem eigenen Kalender stehen und du beim Planen siehst, was sonst ansteht. Andere Termine werden nur gelesen.";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Paul Christ. Nur für nicht-gewerbliche Nutzung (PolyForm Noncommercial 1.0.0).";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
 				PRODUCT_NAME = Lernstand;

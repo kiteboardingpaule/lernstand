@@ -20,10 +20,7 @@ if [[ "$notes" != "--nur-packen" ]]; then
     [[ -z "$(git status --porcelain)" ]] || { echo "Erst alles committen" >&2; exit 1; }
     git fetch --quiet
     [[ "$(git rev-parse HEAD)" == "$(git rev-parse '@{u}')" ]] || { echo "Erst pushen" >&2; exit 1; }
-    # Versionen 35 und 36 verstehen nur einfache Nummern. Die erste Veröffentlichung nach dem Muster 1.2.3
-    # heißt auf GitHub deshalb einmalig noch v38, damit sie sich dort von selbst meldet.
     releases=$(gh release list --limit 200 --json tagName,name --jq '.[] | "\(.tagName)\t\(.name)"')
-    grep -q $'^v38\t' <<< "$releases" || tag="v38"
     ! grep -qE $'^v'"${version//./\\.}"$'\t|\tLernstand '"${version//./\\.}"'$' <<< "$releases" || { echo "$version gibt es schon: Version in project.yml erhöhen" >&2; exit 1; }
 fi
 # Mit wechselnder Signatur müsste jeder nach jedem Update den Kalender neu erlauben.
