@@ -46,4 +46,10 @@ Alle Funktionen, die Dateiformate und das Bauen aus dem Quelltext stehen im [Han
 
 ## Lizenz
 
-[MIT](LICENSE): Du darfst die App und den Quelltext frei nutzen, ändern und weitergeben, solange der Lizenztext dabeibleibt. Ohne Gewähr.
+[PolyForm Noncommercial 1.0.0](LICENSE), verbindlich ist der englische Text. Kurz gesagt:
+
+- **Erlaubt:** privat, in Schule und Studium und für andere nicht-gewerbliche Zwecke nutzen, ändern und weitergeben. Beim Weitergeben müssen der Lizenztext und die Zeile „Required Notice“ dabeibleiben.
+- **Nicht erlaubt:** jede gewerbliche Nutzung, auch von geänderten Fassungen.
+- Ohne Gewähr.
+
+Das gilt für alle Versionen. Vom 28. bis 30. Dezember 2026 stand das Projekt unter der MIT-Lizenz; wer es in dieser Zeit bekommen hat, behält für diese Fassung die damaligen Rechte.
