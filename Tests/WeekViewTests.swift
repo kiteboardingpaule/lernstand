@@ -299,6 +299,55 @@ import Testing
         #expect(!b.isPresent)
     }
 
+    /// Geleert ist der Tag im Raster leer, und was hineingezogen wird, bleibt dort allein.
+    @Test func clearedDayIsFilledByHand() throws {
+        for text in ["A", "B"] { semester.addToPlan(text: text, on: day(3), in: context) }
+        semester.updateCalendarSync { $0.style = .single }
+        let stage = stage()
+        defer { stage.close() }
+        stage.picture("50-vor-dem-leeren")
+        // Der Knopf im Tageskopf, gleich neben dem Datum.
+        let m = try metrics(stage)
+        let headerY = try #require(stride(from: CGFloat(60), through: 110, by: 6).first { y in
+            stage.click(CGPoint(x: m.left + 3 * m.width + 92, y: y))
+            return semester.calendarSync.isManual(day(3))
+        }, "Kein Radierer gefunden")
+        _ = headerY
+        stage.settle(0.4)
+        stage.picture("51-geleert")
+        #expect(semester.plan(on: day(3)).map(\.title) == ["A", "B"] && semester.calendarEntries(today: today).isEmpty)
+
+        let a = semester.plan(on: day(3))[0]
+        _ = PlanDrag.begin(.item(a), title: "A")
+        defer { PlanDrag.current = nil }
+        let start = m.point(3, 10.17)
+        let point = CGPoint(x: start.x, y: stage.size.height - start.y)
+        let target = try #require(find(NSView.self, in: stage.host).filter { !$0.registeredDraggedTypes.isEmpty }.last { $0.convert($0.bounds, to: nil).contains(point) })
+        let info = FakeDrag(stage.window, at: point)
+        _ = target.draggingEntered(info)
+        _ = target.draggingUpdated(info)
+        #expect(target.performDragOperation(info))
+        stage.settle()
+        stage.picture("52-hineingezogen")
+        #expect(a.studyTime?.start.string == "10:00" && semester.calendarEntries(today: today).map(\.title) == ["A"])
+    }
+
+    @Test func weekCanStartOnSunday() throws {
+        let defaults = UserDefaults(suiteName: "SemesterProgressTests")!
+        defaults.set(true, forKey: AppSettings.weekStartsOnSundayKey)
+        defer { defaults.removeObject(forKey: AppSettings.weekStartsOnSundayKey) }
+        // Dienstag, 10.11.: Die Woche geht von Sonntag, 8.11., bis Samstag, 14.11.
+        let item = try #require(semester.place(.text("Sport"), on: day(1), at: time(14, 0, 60), today: today, in: context))
+        let stage = stage()
+        defer { stage.close() }
+        stage.picture("53-sonntag")
+        let m = try metrics(stage)
+        stage.drag(from: m.point(2, 14.5), to: m.point(6, 14.5))
+        #expect(item.day == day(5))
+        stage.drag(from: m.point(6, 14.5), to: m.point(0, 14.5))
+        #expect(item.day == day(1))   // Sonntag und Montag sind vorbei
+    }
+
     /// Vorschläge eines Tags: ⇧ wählt alles dazwischen, der Knopf nimmt alles zusammen vor.
     @Test func suggestionsArePickedTogether() throws {
         PlanFilter.shared.showAll()
@@ -352,7 +401,7 @@ import Testing
         target.concludeDragOperation(info)
         stage.settle()
         let item = try #require(semester.plan(on: day(4)).first)
-        #expect(item.node === video && item.studyTime == time(10, 0, 60))
+        #expect(item.node === video && item.studyTime == time(10, 0, 75))   // so lang wie für ein Video geschätzt
 
         // Vergangene Tage nehmen nichts an.
         _ = PlanDrag.begin(.candidate(.node(course, course.sortedChannels[1].sortedNodes[4])), title: "")

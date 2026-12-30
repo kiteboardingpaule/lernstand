@@ -58,18 +58,16 @@ struct ExamRow: View {
 struct DeadlineRow: View {
     let node: Node
     let course: Course
-    /// Für das schmale Fenster an der Menüleiste.
-    var isNarrow = false
 
     @Environment(\.today) private var today
 
     var body: some View {
         let status = node.status(today: today)
-        HStack(spacing: isNarrow ? 8 : 10) {
+        HStack(spacing: 10) {
             Button {
                 withAnimation(.snappy) { node.setDone(!node.isDone) }
             } label: {
-                NodeCircle(status: status, color: course.color, size: isNarrow ? 16 : 18, isDeadline: true)
+                NodeCircle(status: status, color: course.color, size: 18, isDeadline: true)
             }
             .buttonStyle(.plain)
             .help(node.isDone ? "Als offen markieren" : "Abhaken")
@@ -93,7 +91,7 @@ struct DeadlineRow: View {
                     .monospacedDigit()
                     .fontWeight(isUrgent ? .semibold : .regular)
                     .foregroundStyle(isUrgent ? Color.red : Color.secondary)
-                    .frame(minWidth: isNarrow ? 72 : 90, alignment: .trailing)
+                    .frame(minWidth: 90, alignment: .trailing)
                     .fixedSize()
             }
         }

@@ -146,6 +146,11 @@ struct ContentView: View {
             .onChange(of: activeSemester?.persistentModelID) {
                 selection = .overview
             }
+            .onChange(of: PageLink.shared.page, initial: true) { _, page in
+                guard let page else { return }
+                selection = page
+                PageLink.shared.page = nil
+            }
             // Klick auf die Adresse in einem Termin der Kalender-App.
             .onOpenURL { url in
                 guard let semester = activeSemester, CalendarSync.key(of: url) != nil else { return }

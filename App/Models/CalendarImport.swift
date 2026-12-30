@@ -101,7 +101,7 @@ extension Semester {
         // Die eigene Uhrzeit des alten Tags gleich wegnehmen, bevor ein anderer Block dorthin zieht und seine mitbringt.
         if target != day { updateCalendarSync { $0.setTime(nil, on: day) } }
         return {
-            self.updateCalendarSync { $0.setOff(false, on: target) }
+            self.updateCalendarSync { $0.setOff(false, on: target); $0.setManual(false, on: target) }
             if target != day {
                 for item in items {
                     let share = item.share

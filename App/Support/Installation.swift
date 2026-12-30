@@ -25,13 +25,14 @@ enum Installation {
 
     enum Step: Equatable { case stay, handOff, install, offerInstall }
 
-    /// Was eine gerade gestartete Kopie tun soll. `installed`: Version der installierten, `nil` = keine da.
+    /// Was eine gerade gestartete Kopie tun soll, nach interner Nummer (`AppVersion.build`). `installed`: die der installierten, `nil` = keine da.
     static func step(isInstalledCopy: Bool, isDevelopmentBuild: Bool, version: Int, installed: Int?) -> Step {
         if isInstalledCopy { return .stay }
         guard let installed else { return isDevelopmentBuild ? .stay : .offerInstall }
         return !isDevelopmentBuild && version > installed ? .install : .handOff
     }
 
+    /// Interne Nummer; Versionen vor 1.0.0 lesen sie auch und erkennen daran die neue.
     static func version(of app: URL) -> Int? {
         // Nicht über `Bundle`: Das merkt sich den alten Inhalt, wenn die App darunter ersetzt wird.
         guard let info = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist")) else { return nil }
@@ -42,7 +43,7 @@ enum Installation {
         NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist"))?["CFBundleIdentifier"] as? String
     }
 
-    static var currentVersion: Int { (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init) ?? 0 }
+    static var currentBuild: Int { (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init) ?? 0 }
 
     /// Nur die richtige App installiert und aktualisiert sich; Beta, Probe und Tests nicht.
     static var isManaged: Bool { !AppSettings.isRunningTests && Bundle.main.bundleIdentifier == AppSettings.mainIdentifier }
@@ -68,7 +69,7 @@ enum Installation {
         let bundle = Bundle.main.bundleURL
         // Ohne sich selbst: Unter dem früheren Namen in „Programme“ übergäbe sie sonst endlos an sich.
         let copies = installedCopies().filter { !isSame($0, bundle) }
-        switch step(isInstalledCopy: isSame(bundle, installedURL), isDevelopmentBuild: isDevelopmentBuild, version: currentVersion,
+        switch step(isInstalledCopy: isSame(bundle, installedURL), isDevelopmentBuild: isDevelopmentBuild, version: currentBuild,
                     installed: copies.compactMap(version(of:)).max()) {
         case .stay:
             keepOnlyThisOne()

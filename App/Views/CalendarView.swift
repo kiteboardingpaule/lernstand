@@ -122,13 +122,14 @@ private struct MonthPanel: View {
     @Environment(\.today) private var today
     @Environment(\.modelContext) private var context
     @State private var dropDay: Date?
+    @AppStorage(AppSettings.weekStartsOnSundayKey) private var startsOnSunday = false
 
     private static let weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
     private static let monthFormat: Date.FormatStyle = .dateTime.month(.wide).year().locale(Locale(identifier: "de_DE"))
 
     var body: some View {
         let calendar = Calendar.semester
-        let days = calendar.gridDays(for: month)
+        let days = calendar.gridDays(for: month, startingOnSunday: startsOnSunday)
         let stats = semester.dayStats(from: days.first!, to: days.last!)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -148,8 +149,8 @@ private struct MonthPanel: View {
 
             Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                 GridRow {
-                    ForEach(Self.weekdays, id: \.self) { name in
-                        Text(name)
+                    ForEach(Calendar.displayedWeekdays(startingOnSunday: startsOnSunday), id: \.self) { weekday in
+                        Text(Self.weekdays[weekday - 1])
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity)
@@ -442,7 +443,11 @@ struct DayDetailView: View {
                     .selectionDisabled()
                 }
             } header: {
-                Text(items.isEmpty ? "Vorgenommen" : "Vorgenommen · \(progress.done) von \(progress.total) erledigt")
+                HStack {
+                    Text(items.isEmpty ? "Vorgenommen" : "Vorgenommen · \(progress.done) von \(progress.total) erledigt")
+                    Spacer()
+                    DayArrangement(semester: semester, day: day)
+                }
             }
 
             if !isPast {
@@ -682,12 +687,9 @@ extension Calendar {
         self.date(from: dateComponents([.year, .month], from: date)) ?? startOfDay(for: date)
     }
 
-    /// 6 Wochen ab dem Montag vor dem Monatsersten.
-    func gridDays(for month: Date) -> [Date] {
-        let first = startOfMonth(for: month)
-        let weekday = component(.weekday, from: first)   // 1 = Sonntag
-        let offset = (weekday + 5) % 7                      // Montag = 0
-        let start = date(byAdding: .day, value: -offset, to: first)!
+    /// 6 Wochen ab dem Montag oder Sonntag vor dem Monatsersten.
+    func gridDays(for month: Date, startingOnSunday: Bool = false) -> [Date] {
+        let start = startOfDisplayedWeek(for: startOfMonth(for: month), startingOnSunday: startingOnSunday)
         return (0..<42).map { date(byAdding: .day, value: $0, to: start)! }
     }
 }

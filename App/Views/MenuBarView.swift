@@ -21,186 +21,396 @@ struct MenuBarLabel: View {
     }
 }
 
-/// Inhalt beim Klick auf das Symbol: Klausuren und Fristen ganz oben, dann Heute und Rückstand, direkt abhakbar.
+/// Inhalt beim Klick auf das Symbol: Klausuren und Fristen ganz oben, dann Tagesplan und Heute, direkt abhakbar.
+/// Der Rückstand erscheint nur, wenn im Tagesplan nichts mehr offen ist.
 struct MenuBarContent: View {
     @Query(filter: #Predicate<Semester> { $0.removedAt == nil }, sort: \Semester.startDate, order: .reverse) private var semesters: [Semester]
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.modelContext) private var context
+    @AppStorage(AppSettings.menuBarCollapsedKey) private var collapsed = ""
 
-    /// Mehr passt nicht sinnvoll in das kleine Fenster. Der Rückstand bekommt, was die anderen
-    /// Abschnitte von `maxRows` übrig lassen, damit „Beenden“ auch auf kleinen Bildschirmen sichtbar bleibt.
-    static let maxRows = 22
-    static let maxBacklogRows = 12
-    static let minBacklogRows = 4
-    static let maxDeadlineRows = 6
-    static let maxExamRows = 3
-    static let maxPlanRows = 8
+    @State private var kept: [PersistentIdentifier: MenuBarSection.Kind] = [:]
+    @State private var isPlanningBacklog = false
+    @State private var expanded: Set<MenuBarSection.Kind> = []
+
+    static let width: CGFloat = 390
+
+    /// Für die Tests; sonst gilt die aktuelle Zeit.
+    var fixedToday: Date?
+    /// Für die Tests: Knöpfe der Zeilen auch ohne Mauszeiger.
+    var alwaysShowsActions = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 300)) { timeline in
-            content(today: timeline.date)
-                .environment(\.today, timeline.date)
+            let today = fixedToday ?? timeline.date
+            content(today: today)
+                .environment(\.today, today)
         }
-        .frame(width: 360)
+        .frame(width: Self.width)
+        // Beim Auf- und Zuklappen wechselt das aktive Fenster: Dann verschwindet, was abgehakt ist.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            kept = [:]
+            isPlanningBacklog = false
+            expanded = []
+        }
     }
 
     @ViewBuilder
     private func content(today: Date) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             if let semester = semesters.first(where: \.isActive) ?? semesters.first {
-                let summary = semester.summary(today: today)
-                HStack {
-                    Text(semester.name).font(.headline)
-                    Spacer()
-                    Text("\(summary.percent) % · \(summary.open) offen")
-                        .foregroundStyle(summary.open > 0 ? Color.red : Color.secondary)
-                        .monospacedDigit()
-                }
-
-                let exams = semester.upcomingExams(today: today)
-                if !exams.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Klausuren", systemImage: "graduationcap")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.exam)
-                        ForEach(exams.prefix(Self.maxExamRows)) { ExamRow(exam: $0, isNarrow: true) }
+                header(semester, today: today)
+                Divider()
+                CappedHeight(maxHeight: Self.maxListHeight) {
+                    ScrollView {
+                        list(semester, today: today)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
-
-                let deadlines = semester.openDeadlines(today: today)
-                if !deadlines.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Fristen", systemImage: "flag")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.red)
-                        ForEach(deadlines.prefix(Self.maxDeadlineRows), id: \.node.persistentModelID) { item in
-                            DeadlineRow(node: item.node, course: item.course, isNarrow: true)
-                        }
-                    }
-                    if deadlines.count > Self.maxDeadlineRows {
-                        Text("+ \(deadlines.count - Self.maxDeadlineRows) weitere")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                let plan = semester.plan(on: today)
-                let openPlan = plan.filter { !$0.isLinkedDone }
-                if !plan.isEmpty {
-                    let progress = semester.planProgress(on: today)
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Label("Tagesplan", systemImage: "list.bullet.clipboard")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.plan)
-                            Spacer()
-                            Text("\(progress.done) von \(progress.total)")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        if openPlan.isEmpty {
-                            Label("Alles Geplante erledigt", systemImage: "checkmark.circle")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(openPlan.prefix(Self.maxPlanRows)) { PlanRow(item: $0, isCompact: true, isNarrow: true) }
-                        if openPlan.count > Self.maxPlanRows {
-                            Text("+ \(openPlan.count - Self.maxPlanRows) weitere")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                // Fristen und Geplantes stehen schon oben.
-                let planned = Set(plan.compactMap { $0.node?.persistentModelID })
-                let todayItems = semester.entries(today: today) { node, status in
-                    !node.isDeadline && status == .today && !planned.contains(node.persistentModelID)
-                }
-                if !todayItems.isEmpty {
-                    section("Heute", systemImage: "sun.max", items: todayItems, today: today)
-                }
-
-                let released = semester.entries(today: today) { node, status in
-                    status == .available && !planned.contains(node.persistentModelID)
-                }
-                if !released.isEmpty {
-                    section("Freigeschaltet", systemImage: "lock.open",
-                            items: Array(released.prefix(Self.maxBacklogRows)), today: today)
-                }
-
-                let backlog = semester.entries(today: today) { node, status in
-                    !node.isDeadline && status == .overdue && !planned.contains(node.persistentModelID)
-                }
-                let usedRows = min(exams.count, Self.maxExamRows) + min(deadlines.count, Self.maxDeadlineRows)
-                    + min(openPlan.count, Self.maxPlanRows) + todayItems.count + min(released.count, Self.maxBacklogRows)
-                let backlogRows = max(Self.minBacklogRows, min(Self.maxBacklogRows, Self.maxRows - usedRows))
-                if summary.overdue == 0 {
-                    Label("Kein Rückstand", systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
-                } else if !backlog.isEmpty {
-                    section("Rückstand", systemImage: "tray.full",
-                            items: Array(backlog.prefix(backlogRows)), today: today)
-                    if backlog.count > backlogRows {
-                        Text("+ \(backlog.count - backlogRows) weitere")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
             } else {
                 Text("Noch kein Semester angelegt.")
                     .foregroundStyle(.secondary)
+                    .padding(14)
             }
-
             Divider()
             HStack {
-                Button("Lernstand öffnen") {
-                    openWindow(id: "main")
-                    NSApp.activate()
-                }
+                Button("Lernstand öffnen") { open(nil) }
                 Spacer()
                 Button("Beenden") { NSApp.terminate(nil) }
             }
             .buttonStyle(.borderless)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
-        .padding(14)
     }
 
-    private func section(_ title: String, systemImage: String, items: [(course: Course, node: Node)], today: Date) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-            ForEach(items, id: \.node.persistentModelID) { item in
-                MenuBarRow(course: item.course, node: item.node, today: today)
+    /// Kopf und Fußzeile bleiben stehen, dazwischen rollt die Liste.
+    private static var maxListHeight: CGFloat {
+        min(620, max(240, (NSScreen.main?.visibleFrame.height ?? 800) - 200))
+    }
+
+    private func header(_ semester: Semester, today: Date) -> some View {
+        let summary = semester.summary(today: today)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(semester.name).font(.headline)
+                Spacer()
+                Text("\(summary.percent) % · \(summary.open) offen")
+                    .foregroundStyle(summary.open > 0 ? Color.red : Color.secondary)
+                    .monospacedDigit()
             }
+            CourseFilterChips(semester: semester, filter: .menuBar)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private func list(_ semester: Semester, today: Date) -> some View {
+        let filter = PlanFilter.menuBar
+        let sections = semester.menuBarSections(today: today, filter: filter, kept: kept, keepsBacklog: isPlanningBacklog)
+        VStack(alignment: .leading, spacing: 12) {
+            if semester.plan(on: today).isEmpty {
+                HStack {
+                    Label("Für heute ist nichts geplant", systemImage: "list.bullet.clipboard")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Tag planen") { open(.plan) }
+                        .buttonStyle(.link)
+                }
+                .padding(.horizontal, 6)
+            }
+            if semester.isPlanCleared(on: today), !semester.plan(on: today).isEmpty, !sections.contains(where: { $0.kind == .plan }) {
+                Label("Alles Geplante erledigt", systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+            }
+            ForEach(sections) { section in
+                sectionView(section, semester: semester, today: today)
+            }
+            if sections.isEmpty {
+                HStack {
+                    Label(filter.isActive ? "In dieser Auswahl steht nichts an" : "Nichts offen", systemImage: "checkmark.circle")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if filter.isActive {
+                        Button("Alle zeigen") { withAnimation(.snappy) { filter.showAll() } }
+                            .buttonStyle(.link)
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+        }
+    }
+
+    private func sectionView(_ section: MenuBarSection, semester: Semester, today: Date) -> some View {
+        let kind = section.kind
+        let isCollapsed = collapsedKinds.contains(kind.rawValue)
+        let shown = expanded.contains(kind) ? section.entries : Array(section.entries.prefix(kind.limit))
+        let progress = kind == .plan && !PlanFilter.menuBar.isActive ? semester.planProgress(on: today) : nil
+        return VStack(alignment: .leading, spacing: 1) {
+            Button { withAnimation(.snappy) { toggleCollapsed(kind) } } label: {
+                HStack(spacing: 6) {
+                    Label(kind.title, systemImage: kind.systemImage)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(kind.color)
+                    Spacer()
+                    Text(progress.map { "\($0.done) von \($0.total)" } ?? "\(section.entries.count { !$0.isDone })")
+                        .font(.callout)
+                        .monospacedDigit()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isCollapsed ? "Aufklappen" : "Zuklappen")
+            .accessibilityValue(isCollapsed ? "zugeklappt" : "aufgeklappt")
+            if !isCollapsed {
+                ForEach(shown) { entry in
+                    MenuBarRow(entry: entry, semester: semester, alwaysShowsActions: alwaysShowsActions, check: { check(entry, in: kind) },
+                               plan: { plan(entry, in: kind, semester: semester, today: today) },
+                               open: { open(entry.sidebarItem) })
+                }
+                if section.entries.count > kind.limit {
+                    Button(expanded.contains(kind) ? "Weniger zeigen" : "\(section.entries.count - shown.count) weitere zeigen") {
+                        withAnimation(.snappy) { expanded.formSymmetricDifference([kind]) }
+                    }
+                    .buttonStyle(.link)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                }
+            }
+        }
+    }
+
+    private var collapsedKinds: Set<String> { Set(collapsed.split(separator: ",").map(String.init)) }
+
+    private func toggleCollapsed(_ kind: MenuBarSection.Kind) {
+        collapsed = collapsedKinds.symmetricDifference([kind.rawValue]).sorted().joined(separator: ",")
+    }
+
+    private func check(_ entry: MenuBarEntry, in kind: MenuBarSection.Kind) {
+        withAnimation(.snappy) {
+            if kept[entry.id] == nil { kept[entry.id] = kind }
+            entry.toggle()
+        }
+    }
+
+    /// Für heute vornehmen oder wieder herausnehmen.
+    private func plan(_ entry: MenuBarEntry, in kind: MenuBarSection.Kind, semester: Semester, today: Date) {
+        withAnimation(.snappy) {
+            switch entry {
+            case .exam: break
+            case .plan(let item): semester.removeFromPlan(item)
+            case .node(_, let node):
+                if let item = semester.planItem(for: node, on: today) {
+                    semester.removeFromPlan(item)
+                } else {
+                    if kind == .backlog { isPlanningBacklog = true }
+                    semester.addToPlan(node: node, on: today, in: context)
+                }
+            }
+        }
+    }
+
+    private func open(_ page: SidebarItem?) {
+        if let page { PageLink.shared.page = page }
+        openWindow(id: "main")
+        NSApp.activate()
+    }
+}
+
+private extension MenuBarSection.Kind {
+    var color: Color {
+        switch self {
+        case .exams: .exam
+        case .deadlines: .red
+        case .plan: .plan
+        case .today, .released, .backlog: .secondary
         }
     }
 }
 
+private extension MenuBarEntry {
+    /// Seite im Hauptfenster, auf der die Sache steht.
+    var sidebarItem: SidebarItem {
+        switch self {
+        case .exam: .exams
+        case .node(let course, _): .course(course)
+        case .plan(let item): item.course.map { .course($0) } ?? (item.todo == nil ? .plan : .general)
+        }
+    }
+}
+
+/// Eine Zeile: Klick irgendwo hakt ab, unter dem Mauszeiger erscheinen rechts Planen und Öffnen.
 private struct MenuBarRow: View {
-    let course: Course
-    let node: Node
-    let today: Date
+    let entry: MenuBarEntry
+    let semester: Semester
+    let alwaysShowsActions: Bool
+    let check: () -> Void
+    let plan: () -> Void
+    let open: () -> Void
+
+    @Environment(\.today) private var today
+    @State private var isUnderMouse = false
+
+    private var isHovered: Bool { isUnderMouse || alwaysShowsActions }
 
     var body: some View {
-        Button {
-            withAnimation(.snappy) { node.setDone(!node.isDone) }
-        } label: {
-            HStack(spacing: 8) {
-                NodeCircle(status: node.status(today: today), color: course.color, size: 16, isDeadline: node.isDeadline)
-                Text("\(course.displayShortName) · \(node.title)")
+        Button(action: isExam ? open : check) {
+            row
+                .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                .padding(.horizontal, 6)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(isHovered ? 0.08 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            if isHovered, !isExam {
+                HStack(spacing: 2) {
+                    if !entry.isDone {
+                        action(isPlanned ? "minus.circle" : "plus.circle", isPlanned ? "Aus dem Tagesplan nehmen" : "Für heute planen", plan)
+                    }
+                    action("arrow.up.forward.app", "In Lernstand zeigen", open)
+                }
+                .padding(.trailing, 4)
+            }
+        }
+        .onHover { isUnderMouse = $0 }
+        .help(isExam ? "Klausuren öffnen" : entry.isDone ? "Als offen markieren" : "Abhaken")
+        .contextMenu {
+            if !isExam {
+                Button(entry.isDone ? "Als offen markieren" : "Abhaken", action: check)
+                planMenu
+                Divider()
+            }
+            Button("In Lernstand zeigen", action: open)
+        }
+    }
+
+    @ViewBuilder
+    private var planMenu: some View {
+        switch entry {
+        case .exam: EmptyView()
+        case .node(_, let node): PlanMenuButton(node: node)
+        case .plan(let item):
+            if item.isFreeText { Button("Aus dem Tagesplan nehmen", action: plan) } else { PlanMenuButton(node: item.node, todo: item.todo) }
+        }
+    }
+
+    private var isExam: Bool { if case .exam = entry { true } else { false } }
+
+    private var isPlanned: Bool {
+        switch entry {
+        case .exam: false
+        case .plan: true
+        case .node(_, let node): semester.planItem(for: node, on: today) != nil
+        }
+    }
+
+    private func action(_ systemImage: String, _ help: String, _ perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Image(systemName: systemImage)
+                .font(.system(size: 14))
+                .frame(width: 26, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    @ViewBuilder
+    private var row: some View {
+        switch entry {
+        case .exam(let exam):
+            ExamRow(exam: exam, isNarrow: true)
+        case .node(let course, let node):
+            line(node: node, title: node.title, detail: node.subtitle) {
+                if node.status(today: today) == .today, !node.isDeadline {
+                    if node.trimmedTopic != nil, let time = node.time { Text(time.string).foregroundStyle(.secondary) }
+                } else if let date = node.date, node.isOpen {
+                    let isUrgent = node.isUrgentDeadline(today: today)
+                    Text(DayFormat.relative(date, today: today))
+                        .fontWeight(isUrgent ? .semibold : .regular)
+                        .foregroundStyle(isUrgent ? Color.red : Color.secondary)
+                }
+            }
+            .accessibilityLabel("\(course.displayShortName) \(node.title)")
+        case .plan(let item):
+            line(node: item.node, title: item.title, detail: item.detail ?? "") {
+                if let hint = item.hint(today: today) {
+                    Text(hint.text)
+                        .fontWeight(hint.isUrgent ? .semibold : .regular)
+                        .foregroundStyle(hint.isUrgent ? Color.red : Color.secondary)
+                }
+                if let time = item.studyTime ?? semester.blockTime(of: item, today: today) {
+                    Text(time.start.string)
+                        .foregroundStyle(item.studyTime == nil ? Color.secondary : Color.plan)
+                }
+            }
+        }
+    }
+
+    private func line(node: Node?, title: String, detail: String, @ViewBuilder trailing: () -> some View) -> some View {
+        let color = entry.course?.color ?? .accentColor
+        return HStack(spacing: 8) {
+            if let node {
+                NodeCircle(status: node.status(today: today), color: color, size: 17, isDeadline: node.isDeadline)
+            } else {
+                Image(systemName: entry.isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16))
+                    .foregroundStyle(entry.isDone ? color : Color.secondary)
+                    .frame(width: 17, height: 17)
+            }
+            HStack(spacing: 6) {
+                if let course = entry.course {
+                    Text(course.displayShortName)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(course.color)
+                        .fixedSize()
+                }
+                Text(title)
                     .fontWeight(.medium)
                     .lineLimit(1)
-                Spacer(minLength: 8)
-                Text(node.subtitle)
+                    .layoutPriority(1)
+                Text(detail)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .contentShape(Rectangle())
+            .strikethrough(entry.isDone)
+            .opacity(entry.isDone ? 0.55 : 1)
+            Spacer(minLength: 6)
+            HStack(spacing: 8) { trailing() }
+                .font(.callout)
+                .monospacedDigit()
+                .fixedSize()
+                // Platz für die Knöpfe, die unter dem Mauszeiger an dieser Stelle erscheinen.
+                .frame(minWidth: 56, alignment: .trailing)
+                .opacity(isHovered ? 0 : 1)
         }
-        .buttonStyle(.plain)
-        .help(node.isDone ? "Als offen markieren" : "Abhaken")
-        .contextMenu { PlanMenuButton(node: node) }
+    }
+}
+
+/// So hoch wie der Inhalt, aber höchstens `maxHeight`; darüber wird gerollt.
+private struct CappedHeight: Layout {
+    let maxHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: proposal.width ?? size.width, height: min(size.height, maxHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }

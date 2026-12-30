@@ -12,6 +12,16 @@ final class CalendarLink {
     var day: Date?
 }
 
+/// Seite, die das Hauptfenster zeigen soll, z. B. nach einem Klick im Fenster am Menüleisten-Symbol.
+@MainActor
+@Observable
+final class PageLink {
+    static let shared = PageLink()
+
+    /// Wartet, bis das Hauptfenster da ist und die Seite übernimmt.
+    var page: SidebarItem?
+}
+
 extension Semester {
     /// Tag zu einer Adresse aus dem Kalender; `nil`, wenn sie nicht von dieser App ist oder es die Sache nicht mehr gibt.
     func day(for url: URL) -> Date? {

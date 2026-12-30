@@ -14,6 +14,7 @@
 		17813870D5F549D43654FD4C /* AutoBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26F2C104617F9DF46E625F1 /* AutoBackup.swift */; };
 		186DF4D924B9695139AB9F19 /* NodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABE0E60F753B5E66A3D47919 /* NodeView.swift */; };
 		1A32CA9E075EF3BB9D505427 /* Model+Logic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C234E42A43A5B6918D05BF1 /* Model+Logic.swift */; };
+		1F6966EDE3794B0FBB81B77B /* MenuBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CF5E866BBBEB975AE37396F /* MenuBarTests.swift */; };
 		1FC71C4E7800680C5855E499 /* ExamsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE69F27FAC15673709BBB848 /* ExamsView.swift */; };
 		280FF1687885B72045395DE2 /* WeekViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 865742D5361404FC4C333762 /* WeekViewTests.swift */; };
 		28BAB1E8DE721C9FD666DA33 /* SemesterProgressApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFF75E2202EDE3452C74C0 /* SemesterProgressApp.swift */; };
@@ -28,6 +29,7 @@
 		4F8FE9B5C32638FA3484352B /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 393DF6E73D55A169113F0882 /* CalendarView.swift */; };
 		510C9C21DA959A47454D6866 /* WeekZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846C9812FBB31A54F786DC06 /* WeekZoom.swift */; };
 		512AC9041D86E3C719B5E0F8 /* CatchUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F8D598BD9226A1211CF028 /* CatchUpView.swift */; };
+		55BC818A2998ACB7A8AA58BC /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6816A7E5B24562D895F426FF /* AppVersion.swift */; };
 		5670C5BC1545BD8AB22FABE2 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13FDFE7B2F0F8F1801B7B74A /* Components.swift */; };
 		58739C817042A35FD64F5200 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80438183B8076683992E496B /* Models.swift */; };
 		5E9444A5DFB23ED5B21D4A75 /* WeekView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A105B6CA9B184C0048E73F4 /* WeekView.swift */; };
@@ -38,6 +40,7 @@
 		810E476B1698B7A2DE236DD3 /* ModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B155CE05CF63FDEBA29E52AE /* ModelTests.swift */; };
 		85B0D3AAAD607FF64C20048C /* Counted.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6914583B603FDE3E59102176 /* Counted.swift */; };
 		8D0D9CC4F1B0ABA3CB4B207E /* Color+Hex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 665949038D9DB69D1A5AF39F /* Color+Hex.swift */; };
+		8D82150CBA023ACD25C85E31 /* MenuBar+Logic.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4418A14090FB08C5C81B1DE /* MenuBar+Logic.swift */; };
 		98183DA3AF61B787F7AD9B1F /* CourseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A38B7EE43EC7DE4B0FBC46 /* CourseView.swift */; };
 		A5D5CC8C631780A28A33688D /* PlanFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9F4BB1E7F174D24F377031 /* PlanFilter.swift */; };
 		B1C4F01C15DCD14D306000C5 /* UndoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05857E6CBDFC321A5D3C1FF1 /* UndoRecorder.swift */; };
@@ -80,6 +83,7 @@
 		13FDFE7B2F0F8F1801B7B74A /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		1845F13A4B478EEAD92570AF /* CalendarSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarSync.swift; sourceTree = "<group>"; };
 		1A7AFC1A0C8AB6D990D244E1 /* PlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanView.swift; sourceTree = "<group>"; };
+		1CF5E866BBBEB975AE37396F /* MenuBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarTests.swift; sourceTree = "<group>"; };
 		211402F5EC0C50A7CCD02543 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		2B9F4BB1E7F174D24F377031 /* PlanFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanFilter.swift; sourceTree = "<group>"; };
 		2EEE25C09F8FD5A7A9300FDD /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
@@ -96,6 +100,7 @@
 		5A677C891BB6481A753A5B7C /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
 		5D2CF46EDE783FD01C1761A9 /* SemesterProgress.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SemesterProgress.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		665949038D9DB69D1A5AF39F /* Color+Hex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Hex.swift"; sourceTree = "<group>"; };
+		6816A7E5B24562D895F426FF /* AppVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersion.swift; sourceTree = "<group>"; };
 		6914583B603FDE3E59102176 /* Counted.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Counted.swift; sourceTree = "<group>"; };
 		6F70CC070404D9465FA46223 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
 		7067B0BE574816BFF90F0701 /* SemesterCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SemesterCore; path = Packages/SemesterCore; sourceTree = SOURCE_ROOT; };
@@ -113,6 +118,7 @@
 		ABE0E60F753B5E66A3D47919 /* NodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeView.swift; sourceTree = "<group>"; };
 		B155CE05CF63FDEBA29E52AE /* ModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelTests.swift; sourceTree = "<group>"; };
 		B3A38B7EE43EC7DE4B0FBC46 /* CourseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseView.swift; sourceTree = "<group>"; };
+		B4418A14090FB08C5C81B1DE /* MenuBar+Logic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MenuBar+Logic.swift"; sourceTree = "<group>"; };
 		BE69F27FAC15673709BBB848 /* ExamsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamsView.swift; sourceTree = "<group>"; };
 		C0FFF75E2202EDE3452C74C0 /* SemesterProgressApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemesterProgressApp.swift; sourceTree = "<group>"; };
 		C17EBB2591D0C99EB1E3C148 /* Installation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Installation.swift; sourceTree = "<group>"; };
@@ -174,6 +180,7 @@
 		5DE76C56258DC6E8ADA0AD6D /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				1CF5E866BBBEB975AE37396F /* MenuBarTests.swift */,
 				B155CE05CF63FDEBA29E52AE /* ModelTests.swift */,
 				865742D5361404FC4C333762 /* WeekViewTests.swift */,
 			);
@@ -233,6 +240,7 @@
 				011E3516C4C1B933F88176A0 /* Calendar+Logic.swift */,
 				38347954CE0C07F8B956D84F /* CalendarImport.swift */,
 				076AD789A20BBD75629EA332 /* CatchUp+Logic.swift */,
+				B4418A14090FB08C5C81B1DE /* MenuBar+Logic.swift */,
 				3C234E42A43A5B6918D05BF1 /* Model+Logic.swift */,
 				80438183B8076683992E496B /* Models.swift */,
 				78A7990B0EDD39BDAB21FDCE /* Plan+Logic.swift */,
@@ -258,6 +266,7 @@
 			isa = PBXGroup;
 			children = (
 				A12113CDF75E815E25FDD423 /* AppSettings.swift */,
+				6816A7E5B24562D895F426FF /* AppVersion.swift */,
 				C26F2C104617F9DF46E625F1 /* AutoBackup.swift */,
 				F78B59A5DF9B7C094713E744 /* BackupMapper.swift */,
 				CFC4045D9291AA42111B4298 /* CalendarLink.swift */,
@@ -377,6 +386,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				78A7013EC796EC36B048294D /* AppSettings.swift in Sources */,
+				55BC818A2998ACB7A8AA58BC /* AppVersion.swift in Sources */,
 				17813870D5F549D43654FD4C /* AutoBackup.swift in Sources */,
 				F34AE2960748511A2420DD43 /* BackupMapper.swift in Sources */,
 				DA8418B6AFF5A4D889F4FEBD /* Calendar+Logic.swift in Sources */,
@@ -396,6 +406,7 @@
 				B88F6021B8C3039E3F7AEB85 /* FocusView.swift in Sources */,
 				D493FCC5D470B3C30CBAE2E4 /* Installation.swift in Sources */,
 				497354113FE57546697ACB95 /* MarkdownView.swift in Sources */,
+				8D82150CBA023ACD25C85E31 /* MenuBar+Logic.swift in Sources */,
 				38AF0E2BB8E3BC38E1AD3928 /* MenuBarView.swift in Sources */,
 				FD2C60A6BAD1DDA595F2DA3A /* Migration.swift in Sources */,
 				1A32CA9E075EF3BB9D505427 /* Model+Logic.swift in Sources */,
@@ -427,6 +438,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1F6966EDE3794B0FBB81B77B /* MenuBarTests.swift in Sources */,
 				810E476B1698B7A2DE236DD3 /* ModelTests.swift in Sources */,
 				280FF1687885B72045395DE2 /* WeekViewTests.swift in Sources */,
 			);
@@ -601,7 +613,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 10000;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -616,7 +628,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 36;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
 				PRODUCT_NAME = Lernstand;
@@ -653,7 +665,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 10000;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -668,7 +680,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 36;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = local.paul.SemesterProgress;
 				PRODUCT_MODULE_NAME = SemesterProgress;
 				PRODUCT_NAME = Lernstand;

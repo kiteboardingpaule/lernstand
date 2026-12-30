@@ -21,11 +21,11 @@ final class Updater {
         let assets: [Asset]
         enum CodingKeys: String, CodingKey { case tag = "tag_name", page = "html_url", assets }
 
-        /// „v35“ → 35
-        var version: Int? { Int(tag.drop { $0 == "v" }) }
+        /// `nil` bei den früheren einfachen Nummern wie „v36“: Die sind immer älter.
+        var version: AppVersion? { AppVersion(tag) }
         var download: URL? { assets.first { $0.name == "Lernstand.zip" }?.url }
 
-        func isNewer(than version: Int) -> Bool { (self.version ?? 0) > version && download != nil }
+        func isNewer(than current: AppVersion) -> Bool { version.map { $0 > current } == true && download != nil }
     }
 
     enum State: Equatable { case idle, checking, upToDate, installing, failed(String) }
@@ -62,7 +62,7 @@ final class Updater {
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             let release = try JSONDecoder().decode(Release.self, from: data)
             UserDefaults.standard.set(Date.now, forKey: Self.lastCheckKey)
-            available = release.isNewer(than: Installation.currentVersion) ? release : nil
+            available = release.isNewer(than: .current) ? release : nil
             state = available == nil ? .upToDate : .idle
         } catch {
             state = .failed("Die Suche hat nicht geklappt: \(error.localizedDescription)")
@@ -76,7 +76,7 @@ final class Updater {
             let alert = NSAlert()
             if let available, let version = available.version {
                 alert.messageText = "Version \(version) ist da"
-                alert.informativeText = "Du hast Version \(Installation.currentVersion). Die App startet danach neu, deine Daten bleiben."
+                alert.informativeText = "Du hast Version \(AppVersion.current). Die App startet danach neu, deine Daten bleiben."
                 alert.addButton(withTitle: "Jetzt aktualisieren")
                 alert.addButton(withTitle: "Später")
                 if alert.runModal() == .alertFirstButtonReturn {
@@ -87,7 +87,7 @@ final class Updater {
                 show(message)
             } else {
                 alert.messageText = "Du hast die neueste Version"
-                alert.informativeText = "Lernstand \(Installation.currentVersion)"
+                alert.informativeText = "Lernstand \(AppVersion.current)"
                 alert.runModal()
             }
         }
@@ -110,7 +110,7 @@ final class Updater {
         do {
             let (file, response) = try await URLSession.shared.download(from: download)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            let current = Installation.currentVersion
+            let current = Installation.currentBuild
             try await Task.detached {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let zip = folder.appending(path: "Lernstand.zip")
@@ -162,7 +162,7 @@ struct UpdateSection: View {
         let updater = Updater.shared
         Section {
             Toggle("Einmal am Tag nach neuen Versionen suchen", isOn: $isAutomatic)
-            LabeledContent("Lernstand \(Installation.currentVersion)") {
+            LabeledContent("Lernstand \(AppVersion.current)") {
                 if let version = updater.available?.version {
                     Button(updater.state == .installing ? "Wird geladen …" : "Auf Version \(version) aktualisieren") { Task { await updater.install() } }
                         .disabled(updater.state == .installing)

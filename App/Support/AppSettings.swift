@@ -25,6 +25,10 @@ enum AppSettings {
     static let showMenuBarKey = "showMenuBar"
     static let remindersEnabledKey = "remindersEnabled"
     static let reminderMinutesKey = "reminderMinutes"
+    /// Nur für die Anzeige: Woche, Monat und Listen der Wochentage.
+    static let weekStartsOnSundayKey = "weekStartsOnSunday"
+    /// Zugeklappte Abschnitte im Fenster am Menüleisten-Symbol.
+    static let menuBarCollapsedKey = "menuBarCollapsed"
 
     static var showMenuBar: Bool {
         UserDefaults.standard.object(forKey: showMenuBarKey) as? Bool ?? true

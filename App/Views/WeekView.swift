@@ -14,6 +14,7 @@ struct WeekView: View {
     @Environment(\.today) private var today
     @Environment(\.modelContext) private var context
     @AppStorage("weekShowsPool") private var showsPool = true
+    @AppStorage(AppSettings.weekStartsOnSundayKey) private var startsOnSunday = false
 
     @State private var editedDay: Date?
     @State private var dropDay: Date?
@@ -30,12 +31,12 @@ struct WeekView: View {
 
     var body: some View {
         let calendar = Calendar.semester
-        let monday = calendar.date(byAdding: .day, value: 1 - calendar.isoWeekday(of: selectedDay), to: calendar.startOfDay(for: selectedDay))!
-        let days = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: monday)! }
+        let first = calendar.startOfDisplayedWeek(for: selectedDay, startingOnSunday: startsOnSunday)
+        let days = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: first)! }
         let items = WeekItem.items(for: semester, days: days, today: today)
 
         VStack(alignment: .leading, spacing: 0) {
-            navigation(monday: monday, last: days[6])
+            navigation(first: first, last: days[6])
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
             if CalendarSync.shared.permission != .granted {
@@ -67,9 +68,9 @@ struct WeekView: View {
 
     // MARK: Kopf
 
-    private func navigation(monday: Date, last: Date) -> some View {
+    private func navigation(first: Date, last: Date) -> some View {
         HStack(spacing: 10) {
-            Text("\(DayFormat.short(monday)) bis \(DayFormat.long(last))")
+            Text("\(DayFormat.short(first)) bis \(DayFormat.long(last))")
                 .font(.title3.weight(.semibold))
                 .monospacedDigit()
             Spacer()
@@ -89,34 +90,62 @@ struct WeekView: View {
         selectedDay = Calendar.semester.date(byAdding: .day, value: days, to: selectedDay) ?? selectedDay
     }
 
+    private func clear(_ day: Date) {
+        withAnimation(.snappy) {
+            semester.clearDay(day, today: today)
+            showsPool = true   // Von dort kommt gleich alles zurück.
+        }
+    }
+
     private func isPast(_ day: Date) -> Bool { day < Calendar.semester.startOfDay(for: today) }
 
     private func dayHeader(_ day: Date, allDay: [WeekItem]) -> some View {
         let isToday = Calendar.semester.isDate(day, inSameDayAs: today)
         let settings = semester.calendarSync
-        let hasOwn = settings.hasOwnTime(on: day) || settings.isOff(day) || semester.catchUp.hasOwnChoice(on: day)
+        let hasOwn = settings.hasOwnTime(on: day) || settings.isOff(day) || settings.isManual(day) || semester.catchUp.hasOwnChoice(on: day)
         return VStack(alignment: .leading, spacing: 3) {
-            Button { editedDay = day } label: {
-                HStack(spacing: 4) {
-                    Text(DayFormat.short(day))
-                        .fontWeight(isToday ? .bold : .medium)
-                        .foregroundStyle(isToday ? Color.accentColor : isPast(day) ? Color.secondary : Color.primary)
-                        .lineLimit(1)
-                    if !isPast(day) {
-                        Image(systemName: hasOwn ? "slider.horizontal.3" : "ellipsis")
-                            .font(.caption)
-                            .foregroundStyle(hasOwn ? Color.plan : Color.secondary)
+            HStack(spacing: 6) {
+                Button { editedDay = day } label: {
+                    HStack(spacing: 4) {
+                        Text(DayFormat.short(day))
+                            .fontWeight(isToday ? .bold : .medium)
+                            .foregroundStyle(isToday ? Color.accentColor : isPast(day) ? Color.secondary : Color.primary)
+                            .lineLimit(1)
+                            .fixedSize()
+                        if !isPast(day) {
+                            Image(systemName: hasOwn ? "slider.horizontal.3" : "ellipsis")
+                                .font(.caption)
+                                .foregroundStyle(hasOwn ? Color.plan : Color.secondary)
+                        }
                     }
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .help(isPast(day) ? "Tag ansehen" : "Lernzeit und Aufholplan für diesen Tag. Hierher gezogen, kommt etwas ohne feste Uhrzeit in den Tagesplan.")
+                .popover(isPresented: Binding(get: { editedDay == day }, set: { if !$0, editedDay == day { editedDay = nil } }), arrowEdge: .bottom) {
+                    DayPopover(semester: semester, day: day, openDay: openDay) { editedDay = nil }
+                        .environment(\.today, today)
+                }
+                if semester.canClear(day, today: today) {
+                    Button { clear(day) } label: {
+                        // In schmalen Spalten nur das Symbol.
+                        ViewThatFits(in: .horizontal) {
+                            Label("Leeren", systemImage: "eraser").labelStyle(.titleAndIcon).fixedSize()
+                            Image(systemName: "eraser")
+                        }
+                        .font(.caption)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.plan.opacity(0.25)))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Tag leeren: Alles Offene bleibt im Tagesplan, und du ziehst es rechts aus „Einplanen“ dorthin, wo es passt. ⌘Z macht es rückgängig.")
+                    .accessibilityLabel("\(DayFormat.short(day)) leeren")
+                }
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .help(isPast(day) ? "Tag ansehen" : "Lernzeit und Aufholplan für diesen Tag. Hierher gezogen, kommt etwas ohne feste Uhrzeit in die Lernzeit.")
-            .popover(isPresented: Binding(get: { editedDay == day }, set: { if !$0, editedDay == day { editedDay = nil } }), arrowEdge: .bottom) {
-                DayPopover(semester: semester, day: day, openDay: openDay) { editedDay = nil }
-                    .environment(\.today, today)
-            }
+            .frame(height: 20)
             ForEach(allDay.prefix(3)) { item in
                 Text(item.title)
                     .font(.caption)
@@ -170,6 +199,7 @@ struct DayPopover: View {
                     StudyBlockEditor(semester: semester, block: block)
                     Divider()
                 }
+                DayArrangement(semester: semester, day: day)
                 DayStudySettings(semester: semester, day: day)
             }
         }
@@ -392,7 +422,7 @@ struct GridDropDelegate: DropDelegate {
         let minute = Double(info.location.y / hourHeight) * 60
         if let block = block(column, minute) { return (block, Int(minute)) }
         // Der Mauszeiger sitzt knapp unter der Oberkante.
-        let length = PlanDrag.current.map { drag in if case .many = drag.source { min(max(drag.source.estimatedMinutes, 15), 24 * 60) } else { 60 } } ?? 60
+        let length = min(max(PlanDrag.current?.source.estimatedMinutes ?? 60, 10), 24 * 60)
         return (.placed(column: column, at: minute - Double(8 / hourHeight) * 60, minutes: length, step: step), nil)
     }
 

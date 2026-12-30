@@ -11,6 +11,18 @@ extension Calendar {
         return calendar
     }
 
+    /// ISO-Wochentage in der Reihenfolge der Anzeige. Nur dafür: Vorlesungswochen und Rhythmen zählen immer ab Montag.
+    public static func displayedWeekdays(startingOnSunday: Bool) -> [Int] {
+        startingOnSunday ? [7, 1, 2, 3, 4, 5, 6] : Array(1...7)
+    }
+
+    /// Erster Tag der angezeigten Woche, in der `date` liegt.
+    public func startOfDisplayedWeek(for date: Date, startingOnSunday: Bool) -> Date {
+        let weekday = isoWeekday(of: date)
+        let offset = startingOnSunday ? weekday % 7 : weekday - 1
+        return self.date(byAdding: .day, value: -offset, to: startOfDay(for: date))!
+    }
+
     /// ISO-Wochentag: 1 = Montag … 7 = Sonntag.
     public func isoWeekday(of date: Date) -> Int {
         let weekday = component(.weekday, from: date) // 1 = Sonntag

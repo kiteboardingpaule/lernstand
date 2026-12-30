@@ -7,6 +7,8 @@ import SwiftUI
 @Observable
 final class PlanFilter {
     static let shared = PlanFilter()
+    /// Eigene Auswahl für das Fenster am Menüleisten-Symbol, unabhängig vom Hauptfenster.
+    static let menuBar = PlanFilter()
 
     enum Order: String, CaseIterable {
         case urgency, oldest, newest, course
@@ -91,13 +93,7 @@ struct PlanFilterBar: View {
     var body: some View {
         let filter = PlanFilter.shared
         VStack(alignment: .leading, spacing: 8) {
-            FlowLayout(spacing: 5, lineSpacing: 5) {
-                chip("Alle", color: .secondary, isOn: !filter.isActive, help: "Alle Fächer zeigen") { filter.showAll() }
-                ForEach(semester.visibleCourses) { course in
-                    chip(course.displayShortName, color: course.color, isOn: filter.isShown(course), help: "Nur \(course.name) zeigen; mehrere lassen sich zusammen wählen") { filter.toggle(course) }
-                }
-                chip("Allgemein", color: .accentColor, isOn: filter.isShown(nil), help: "Todos ohne Fach") { filter.toggle(nil) }
-            }
+            CourseFilterChips(semester: semester, filter: filter)
             Picker("Sortierung", selection: Binding(get: { filter.order }, set: { order in withAnimation(.snappy) { filter.order = order } })) {
                 ForEach(PlanFilter.Order.allCases, id: \.self) { Text($0.name).tag($0) }
             }
@@ -108,11 +104,31 @@ struct PlanFilterBar: View {
         }
         .padding(.vertical, 2)
     }
+}
+
+/// Fächer zum An- und Abwählen; mehrere lassen sich zusammen zeigen.
+struct CourseFilterChips: View {
+    let semester: Semester
+    let filter: PlanFilter
+
+    var body: some View {
+        FlowLayout(spacing: 5, lineSpacing: 5) {
+            chip("Alle", color: .secondary, isOn: !filter.isActive, help: "Alle Fächer zeigen") { filter.showAll() }
+            ForEach(semester.visibleCourses) { course in
+                chip(course.displayShortName, color: course.color, isOn: filter.isShown(course), help: "Nur \(course.name) zeigen; mehrere lassen sich zusammen wählen") { filter.toggle(course) }
+            }
+            chip("Allgemein", color: .accentColor, isOn: filter.isShown(nil), help: "Todos und Aufgaben ohne Fach") { filter.toggle(nil) }
+        }
+    }
 
     private func chip(_ title: String, color: Color, isOn: Bool, help: String, action: @escaping () -> Void) -> some View {
         Button { withAnimation(.snappy(duration: 0.2), action) } label: {
-            Text(title)
-                .font(.callout.weight(isOn ? .semibold : .regular))
+            // Platz für die fette Schrift bleibt immer, sonst rutschen die Knöpfe beim Anklicken.
+            ZStack {
+                Text(title).fontWeight(.semibold).hidden()
+                Text(title).fontWeight(isOn ? .semibold : .regular)
+            }
+                .font(.callout)
                 .foregroundStyle(isOn ? .primary : .secondary)
                 .lineLimit(1)
                 .padding(.horizontal, 9)

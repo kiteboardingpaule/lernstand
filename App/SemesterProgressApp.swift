@@ -140,7 +140,7 @@ private struct GeneralSettingsView: View {
             Section {
                 Toggle("In der Menüleiste anzeigen", isOn: $showMenuBar)
             } footer: {
-                Text("Symbol mit der Zahl „offen“ (Rückstand und noch laufende Fristen); beim Klick Klausuren, Fristen, Tagesplan, Heute und Rückstand zum Abhaken. Solange das Symbol da ist, schließt ⌘W nur das Fenster und die App läuft weiter; ⌘Q beendet sie.")
+                Text("Symbol mit der Zahl „offen“ (Rückstand und noch laufende Fristen); beim Klick Klausuren, Fristen, Tagesplan und Heute zum Abhaken, nach Fächern filterbar. Der Rückstand erscheint dort, wenn im Tagesplan nichts mehr offen ist. Solange das Symbol da ist, schließt ⌘W nur das Fenster und die App läuft weiter; ⌘Q beendet sie.")
             }
             Section {
                 Toggle("An Fristen erinnern", isOn: $remindersEnabled)
@@ -258,7 +258,9 @@ struct AppCommands: Commands {
     @FocusedValue(\.appActions) private var actions
 
     var body: some Commands {
-        CommandGroup(after: .appInfo) {
+        CommandGroup(replacing: .appInfo) {
+            // Ohne die interne Nummer in Klammern.
+            Button("Über Lernstand") { NSApp.orderFrontStandardAboutPanel(options: [.version: ""]) }
             Button("Nach neuer Version suchen …") { Updater.shared.checkByHand() }
         }
         CommandGroup(after: .newItem) {

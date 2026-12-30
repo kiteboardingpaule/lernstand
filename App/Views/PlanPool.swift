@@ -78,7 +78,7 @@ struct PlanPool: View {
                     .textFieldStyle(.roundedBorder)
                 PlanFilterBar(semester: semester)
                 if !loose.isEmpty {
-                    section("Ohne Uhrzeit", systemImage: "clock.badge.questionmark") {
+                    section("Aus dem Tagesplan (\(loose.count))", systemImage: "list.bullet.clipboard") {
                         ForEach(loose) { item in
                             PoolRow(course: item.course, title: item.title, detail: DayFormat.short(item.day), source: .item(item),
                                     fullName: [item.course?.displayShortName, item.title].compactMap { $0 }.joined(separator: " "),

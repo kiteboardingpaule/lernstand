@@ -207,6 +207,14 @@ import Testing
         #expect(try JSONDecoder().decode(CalendarSyncSettings.self, from: JSONEncoder().encode(full)) == full)
     }
 
+    @Test func weeksCanBeShownFromSunday() {
+        // 13.1.2027 ist ein Mittwoch, der 17. ein Sonntag.
+        func first(_ text: String, _ sunday: Bool) -> Date { Calendar.semester.startOfDisplayedWeek(for: at(text, 15), startingOnSunday: sunday) }
+        #expect(first("2027-01-13", false) == day("2027-01-11") && first("2027-01-13", true) == day("2027-01-10"))
+        #expect(first("2027-01-17", false) == day("2027-01-11") && first("2027-01-17", true) == day("2027-01-17"))
+        #expect(Calendar.displayedWeekdays(startingOnSunday: true) == [7, 1, 2, 3, 4, 5, 6] && Calendar.displayedWeekdays(startingOnSunday: false) == [1, 2, 3, 4, 5, 6, 7])
+    }
+
     @Test func durations() {
         #expect([45, 60, 90, 0].map { DayFormat.duration(minutes: $0) } == ["45 Min.", "1 Std.", "1 Std. 30 Min.", "0 Min."])
     }

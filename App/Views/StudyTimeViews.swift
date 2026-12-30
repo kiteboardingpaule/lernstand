@@ -79,9 +79,11 @@ struct SteadyStepper: View {
     }
 }
 
-/// Montag bis Sonntag: Lerntag und Lernzeit, jede Zeile für sich.
+/// Die sieben Wochentage: Lerntag und Lernzeit, jede Zeile für sich.
 struct WeekdayPlanTable: View {
     let semester: Semester
+
+    @AppStorage(AppSettings.weekStartsOnSundayKey) private var startsOnSunday = false
 
     private static let names = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -98,7 +100,7 @@ struct WeekdayPlanTable: View {
             }
             .font(.callout)
             .foregroundStyle(.secondary)
-            ForEach(1...7, id: \.self) { weekday in
+            ForEach(Calendar.displayedWeekdays(startingOnSunday: startsOnSunday), id: \.self) { weekday in
                 let isWorkday = plan.weekdays.contains(weekday)
                 GridRow {
                     Toggle(Self.name(weekday), isOn: Binding(
@@ -174,7 +176,7 @@ struct DayStudySettings: View {
 
     @ViewBuilder
     private func notes(time: StudyTime, sync: CalendarSyncSettings, plan: CatchUpSettings) -> some View {
-        let hasBlock = semester.plan(on: day).contains { $0.studyTime == nil && !$0.isClosed && !$0.isLinkedDone }
+        let hasBlock = !sync.isManual(day) && semester.plan(on: day).contains { $0.studyTime == nil && !$0.isClosed && !$0.isLinkedDone }
         let conflicts = CalendarSync.shared.events(on: day).filter { $0.isBusy && CalendarPlanner.overlaps($0.interval, time.interval(on: day)) }
         if plan.isActive, semester.differs(from: preview(plan)) {
             HStack(spacing: 8) {
@@ -193,6 +195,8 @@ struct DayStudySettings: View {
                     .disabled(free == nil)
                     .help("Nächste freie Zeit am selben Tag zwischen 7 und 23 Uhr")
             }
+        } else if sync.isManual(day) {
+            Text("Von Hand eingeteilt: Ohne Uhrzeit steht etwas nur im Tagesplan.").foregroundStyle(.secondary)
         } else if !semester.plan(on: day).contains(where: { !$0.isClosed }) {
             Text("Noch nichts vorgenommen, deshalb steht hier noch kein Termin.").foregroundStyle(.secondary)
         }
@@ -212,11 +216,38 @@ struct DayStudySettings: View {
     }
 }
 
+/// Tag leeren und von Hand füllen, oder die Lernzeit wieder von selbst füllen lassen.
+struct DayArrangement: View {
+    let semester: Semester
+    let day: Date
+
+    @Environment(\.today) private var today
+
+    var body: some View {
+        let isManual = semester.calendarSync.isManual(day)
+        let canClear = semester.canClear(day, today: today)
+        if day >= Calendar.semester.startOfDay(for: today), canClear || isManual {
+            HStack(spacing: 10) {
+                if canClear {
+                    Button("Tag leeren", systemImage: "eraser") { withAnimation(.snappy) { semester.clearDay(day, today: today) } }
+                        .help("Nimmt alles Offene aus dem Kalender. Im Tagesplan bleibt es, und in der Woche ziehst du es rechts aus „Einplanen“ auf eine Uhrzeit.")
+                }
+                if isManual {
+                    Button("Automatisch einteilen", systemImage: "wand.and.stars") { withAnimation(.snappy) { semester.updateCalendarSync { $0.setManual(false, on: day) } } }
+                        .help("Alles ohne eigene Uhrzeit füllt wieder die Lernzeit des Tags")
+                }
+            }
+            .controlSize(.small)
+        }
+    }
+}
+
 /// Alles zum Abgleich mit dem Kalender, in den Einstellungen und als Blatt auf der Kalenderseite.
 struct CalendarSyncForm: View {
     let semester: Semester
 
     @Environment(\.today) private var today
+    @AppStorage(AppSettings.weekStartsOnSundayKey) private var startsOnSunday = false
 
     var body: some View {
         let sync = CalendarSync.shared
@@ -230,6 +261,11 @@ struct CalendarSyncForm: View {
             }
 
             Section("Wochentage") {
+                Picker("Woche beginnt am", selection: $startsOnSunday) {
+                    Text("Montag").tag(false)
+                    Text("Sonntag").tag(true)
+                }
+                .help("In der Woche, im Monat und in den Listen der Wochentage. Vorlesungswochen zählen weiter ab Montag.")
                 WeekdayPlanTable(semester: semester)
             }
 
@@ -252,7 +288,7 @@ struct CalendarSyncForm: View {
                 Text(styleNote(settings.style))
             }
 
-            let own = Set(settings.dates.keys).union(settings.offDates).union(semester.catchUp.dateChoices.keys)
+            let own = Set(settings.dates.keys).union(settings.offDates).union(settings.manualDates).union(semester.catchUp.dateChoices.keys)
                 .compactMap { BackupCodec.day(from: $0) }.filter { $0 >= Calendar.semester.startOfDay(for: today) }.sorted()
             if !own.isEmpty {
                 Section("Einzelne Tage") {
@@ -329,12 +365,13 @@ struct CalendarSyncForm: View {
             let time = settings.time(on: day)
             parts.append("\(time.start.string), \(DayFormat.duration(minutes: time.minutes))")
         }
+        if settings.isManual(day) { parts.append("von Hand eingeteilt") }
         if semester.catchUp.hasOwnChoice(on: day) { parts.append(semester.catchUp.learns(on: day) ? "Lerntag" : "lernfrei") }
         return parts.joined(separator: " · ")
     }
 
     private func reset(_ day: Date) {
-        semester.updateCalendarSync { $0.setTime(nil, on: day); $0.setOff(false, on: day) }
+        semester.updateCalendarSync { $0.setTime(nil, on: day); $0.setOff(false, on: day); $0.setManual(false, on: day) }
         semester.updateCatchUp { $0.setLearns(nil, on: day) }
     }
 }

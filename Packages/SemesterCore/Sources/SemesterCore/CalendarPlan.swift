@@ -41,6 +41,8 @@ public struct CalendarSyncSettings: Codable, Equatable, Sendable {
     public var dates: [String: StudyTime] = [:]
     /// Tage, die nicht im Kalender erscheinen sollen.
     public var offDates: Set<String> = []
+    /// Von Hand eingeteilte Tage: Was keine eigene Uhrzeit hat, steht nur im Tagesplan, statt die Lernzeit zu füllen.
+    public var manualDates: Set<String> = []
     public var includesExams = false
     public var includesDeadlines = false
     /// Minuten vorher erinnern; `nil` = keine Erinnerung.
@@ -55,6 +57,7 @@ public struct CalendarSyncSettings: Codable, Equatable, Sendable {
         weekdays = try values.decodeIfPresent([Int: StudyTime].self, forKey: .weekdays) ?? [:]
         dates = try values.decodeIfPresent([String: StudyTime].self, forKey: .dates) ?? [:]
         offDates = try values.decodeIfPresent(Set<String>.self, forKey: .offDates) ?? []
+        manualDates = try values.decodeIfPresent(Set<String>.self, forKey: .manualDates) ?? []
         includesExams = try values.decodeIfPresent(Bool.self, forKey: .includesExams) ?? false
         includesDeadlines = try values.decodeIfPresent(Bool.self, forKey: .includesDeadlines) ?? false
         alarmMinutes = try values.decodeIfPresent(Int.self, forKey: .alarmMinutes)
@@ -80,6 +83,13 @@ public struct CalendarSyncSettings: Codable, Equatable, Sendable {
     }
 
     public func isOff(_ day: Date) -> Bool { offDates.contains(BackupCodec.dayString(day)) }
+
+    public func isManual(_ day: Date) -> Bool { manualDates.contains(BackupCodec.dayString(day)) }
+
+    public mutating func setManual(_ isManual: Bool, on day: Date) {
+        let key = BackupCodec.dayString(day)
+        if isManual { manualDates.insert(key) } else { manualDates.remove(key) }
+    }
 
     public mutating func setOff(_ isOff: Bool, on day: Date) {
         let key = BackupCodec.dayString(day)
@@ -207,7 +217,7 @@ public enum CalendarPlanner {
                 result.append(CalendarEntry(key: unique("sache/\(item.key)"), title: (item.isDone ? "✓ " : "") + item.name, notes: item.detail ?? "",
                                             start: interval.start, end: interval.end, isAllDay: false, alarmMinutes: settings.alarmMinutes, items: [item.key]))
             }
-            let items = all.filter { $0.time == nil }
+            let items = settings.isManual(day) ? [] : all.filter { $0.time == nil }
             guard !items.isEmpty else { continue }
             let key = BackupCodec.dayString(day, calendar: calendar)
             let interval = settings.time(on: day, calendar: calendar).interval(on: day, calendar: calendar)

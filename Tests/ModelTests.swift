@@ -1011,6 +1011,42 @@ import Testing
         #expect(exercises.estimatedMinutes == 75 && lectures.estimatedMinutes == 75)
     }
 
+    @Test func clearingADayKeepsThePlanButEmptiesTheCalendar() throws {
+        let (semester, course) = try catchUpSemester()
+        let today = day("2026-11-10")
+        let videos = course.sortedChannels[1].sortedNodes
+        semester.updateCalendarSync { $0.style = .single; $0.setTime(StudyTime(start: TimeOfDay(hour: 9, minute: 0), minutes: 120), on: today) }
+        let done = try #require(semester.addToPlan(node: videos[2], on: today, in: context))
+        let loose = try #require(semester.addToPlan(node: videos[3], on: today, in: context))
+        let timed = try #require(semester.place(.text("Sport"), on: today, at: StudyTime(start: TimeOfDay(hour: 18, minute: 0), minutes: 90), today: today, in: context))
+        videos[2].setDone(true)
+        #expect(semester.calendarEntries(today: today).count == 3 && semester.canClear(today, today: today))
+
+        semester.clearDay(today, today: today)
+        // Erledigtes bleibt stehen, der Rest steht nur noch im Tagesplan, in derselben Reihenfolge.
+        #expect(semester.calendarEntries(today: today).map(\.title) == ["✓ Turbo Video 3"] && done.studyTime?.start.string == "09:00")
+        #expect(semester.plan(on: today).map(\.title) == ["Video 3", "Video 4", "Sport"] && loose.studyTime == nil && timed.studyTime == nil)
+        #expect(!semester.canClear(today, today: today) && semester.studyBlock(on: today, today: today) == nil)
+        // Die Länge ist gemerkt, Neues bleibt ebenfalls draußen.
+        #expect(PlanSource.item(timed).estimatedMinutes == 90)
+        semester.addToPlan(text: "Neu", on: today, in: context)
+        #expect(semester.calendarEntries(today: today).count == 1)
+        // Hineingezogen steht genau das im Kalender, und der Tag lässt sich wieder leeren.
+        semester.place(.item(timed), on: today, at: StudyTime(start: TimeOfDay(hour: 14, minute: 0), minutes: 90), today: today, in: context)
+        #expect(semester.calendarEntries(today: today).map(\.title).contains("Sport") && semester.canClear(today, today: today))
+
+        // Übersteht das Backup; automatisch füllt sich die Lernzeit wieder.
+        let copy = try #require(try BackupMapper.importFile(try BackupCodec.decode(try BackupCodec.encode(BackupMapper.export([semester]))), into: context, replacing: false).first)
+        #expect(copy.calendarSync.isManual(today))
+        semester.updateCalendarSync { $0.setManual(false, on: today) }
+        #expect(semester.calendarEntries(today: today).count == 4)
+        // Wer eine Lernzeit auf einen geleerten Tag zieht, sieht sie dort.
+        let friday = day("2026-11-13")
+        semester.updateCalendarSync { $0.setManual(true, on: friday) }
+        semester.moveStudyBlock(from: today, to: friday, time: StudyTime(start: TimeOfDay(hour: 9, minute: 0), minutes: 60), today: today, in: context)
+        #expect(!semester.calendarSync.isManual(friday) && semester.studyBlock(on: friday, today: today) != nil)
+    }
+
     @Test func suggestionsCanBeFilteredAndSorted() throws {
         let semester = try importSetup()
         let turbo = semester.sortedCourses[0]
@@ -1087,13 +1123,27 @@ import Testing
         #expect(step(36, installed: 35, development: true) == .handOff && step(36, installed: nil, development: true) == .stay)
 
         // So antwortet GitHub.
-        let json = #"{"tag_name":"v36","html_url":"https://github.com/x/y/releases/tag/v36","draft":false,"assets":[{"name":"Semester-Progress.zip","browser_download_url":"https://github.com/x/alt.zip"},{"name":"Lernstand.zip","browser_download_url":"https://github.com/x/neu.zip"}]}"#
+        let json = #"{"tag_name":"v1.2.0","html_url":"https://github.com/x/y/releases/tag/v1.2.0","draft":false,"assets":[{"name":"Semester-Progress.zip","browser_download_url":"https://github.com/x/alt.zip"},{"name":"Lernstand.zip","browser_download_url":"https://github.com/x/neu.zip"}]}"#
         let release = try JSONDecoder().decode(Updater.Release.self, from: Data(json.utf8))
-        #expect(release.version == 36 && release.download?.lastPathComponent == "neu.zip" && release.isNewer(than: 35) && !release.isNewer(than: 36))
+        #expect(release.version == AppVersion("1.2.0") && release.download?.lastPathComponent == "neu.zip" && release.isNewer(than: AppVersion("1.1.9")!) && !release.isNewer(than: AppVersion("1.2.0")!))
         // Ohne Datei zum Laden ist es kein Update.
-        #expect(!Updater.Release(tag: "v99", page: release.page, assets: []).isNewer(than: 35))
+        #expect(!Updater.Release(tag: "v9.0.0", page: release.page, assets: []).isNewer(than: AppVersion("1.0.0")!))
         // Eine fremde App mit gültiger Signatur ersetzt nichts.
         #expect(throws: Installation.Failure.self) { try Installation.verify(URL(filePath: "/System/Applications/Calculator.app"), isNewerThan: 0) }
+    }
+
+    @Test func versionsFollowThePattern() throws {
+        let sorted = try ["1.0.0", "1.0.9", "1.0.10", "1.2.3", "1.10.0", "2.0.0"].map { try #require(AppVersion($0)) }
+        #expect(zip(sorted, sorted.dropFirst()).allSatisfy { $0 < $1 && $0.build < $1.build })
+        #expect(AppVersion("v1.2.3")?.description == "1.2.3" && AppVersion("1.2.3")?.build == 10203)
+        for text in ["38", "v36", "1.2", "1.2.3.4", "1..3", "1.2.x", "1.-2.3", ""] { #expect(AppVersion(text) == nil) }
+
+        // Alte einfache Nummern: für die neue App nie ein Update, für die alten Installationen ist die neue immer neuer.
+        let file = Updater.Release.Asset(name: "Lernstand.zip", url: URL(string: "https://github.com/x/neu.zip")!)
+        #expect(!Updater.Release(tag: "v38", page: file.url, assets: [file]).isNewer(than: AppVersion("1.0.0")!))
+        #expect(Installation.step(isInstalledCopy: false, isDevelopmentBuild: false, version: AppVersion("1.0.0")!.build, installed: 37) == .install)
+        // Beide Angaben in project.yml passen zusammen.
+        #expect(AppVersion.current.build == Installation.currentBuild && Installation.currentBuild >= 10_000)
     }
 
     @Test func allTodosAreGroupedLikeTheSidebar() throws {

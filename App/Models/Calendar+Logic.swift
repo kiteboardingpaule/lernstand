@@ -123,12 +123,36 @@ extension Semester {
             }
             updateCalendarSync { $0.setTime(nil, on: day) }
         }
-        updateCalendarSync { $0.setTime(time, on: target) }
+        // Wer die Lernzeit auf einen Tag legt, will sie dort auch sehen.
+        updateCalendarSync { $0.setTime(time, on: target); $0.setManual(false, on: target) }
+    }
+
+    /// Gibt es an dem Tag etwas, das `clearDay` aus dem Kalender nehmen würde?
+    func canClear(_ day: Date, today: Date) -> Bool {
+        let isManual = calendarSync.isManual(day)
+        return calendarDays(today: today).first { Calendar.semester.isDate($0.day, inSameDayAs: day) }?.items
+            .contains { !$0.isLinkedDone && ($0.studyTime != nil || !isManual) } ?? false
+    }
+
+    /// Leert den Tag im Kalender: Alles Offene bleibt im Tagesplan, verliert aber seine Uhrzeit, und die Lernzeit füllt sich nicht mehr von selbst.
+    /// Erledigtes bleibt stehen, wo es war.
+    func clearDay(_ day: Date, today: Date) {
+        guard let items = calendarDays(today: today).first(where: { Calendar.semester.isDate($0.day, inSameDayAs: day) })?.items else { return }
+        if calendarSync.style != .allDay, let block = studyBlock(on: day, today: today) {
+            for (index, item) in block.items.enumerated() where item.isLinkedDone { item.studyTime = block.studyTime(at: index) }
+        }
+        for item in items where !item.isLinkedDone {
+            // Die Länge bleibt gemerkt und gilt wieder, wenn die Sache auf eine Uhrzeit gezogen wird.
+            guard let time = item.studyTime else { continue }
+            item.studyTime = nil
+            item.share = time.minutes
+        }
+        updateCalendarSync { $0.setManual(true, on: day) }
     }
 
     /// Die Lernzeit eines Tags ab heute mit ihrem Inhalt; `nil`, wenn nichts darin steht.
     func studyBlock(on day: Date, today: Date) -> StudyBlock? {
-        guard let items = calendarDays(today: today).first(where: { Calendar.semester.isDate($0.day, inSameDayAs: day) })?.items.filter({ $0.studyTime == nil }),
+        guard !calendarSync.isManual(day), let items = calendarDays(today: today).first(where: { Calendar.semester.isDate($0.day, inSameDayAs: day) })?.items.filter({ $0.studyTime == nil }),
               !items.isEmpty else { return nil }
         return StudyBlock(day: Calendar.semester.startOfDay(for: day), time: calendarSync.time(on: day), items: items)
     }

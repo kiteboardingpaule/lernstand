@@ -242,8 +242,6 @@ struct PlanHistoryView: View {
 struct PlanRow: View {
     @Bindable var item: PlanItem
     var isCompact = false
-    /// Für das schmale Fenster an der Menüleiste.
-    var isNarrow = false
     var openCourse: ((Course) -> Void)?
     /// Mit ausgewählt: Das Menü gilt dann für alle.
     var selected: [PlanItem] = []
@@ -252,7 +250,7 @@ struct PlanRow: View {
     @Environment(\.today) private var today
 
     var body: some View {
-        HStack(spacing: isNarrow ? 8 : 10) {
+        HStack(spacing: 10) {
             Button {
                 withAnimation(.snappy) { item.toggle() }
             } label: {
@@ -279,7 +277,7 @@ struct PlanRow: View {
                     .fixedSize()
                     .help("Im Lernblock, \(DayFormat.duration(minutes: time.minutes))")
             }
-            if item.isAuto, !isNarrow {
+            if item.isAuto {
                 Image(systemName: "flag.checkered")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -330,12 +328,12 @@ struct PlanRow: View {
     @ViewBuilder
     private var checkbox: some View {
         if let node = item.node {
-            NodeCircle(status: node.status(today: today), color: item.course?.color ?? .accentColor, size: isNarrow ? 16 : 18, isDeadline: node.isDeadline)
+            NodeCircle(status: node.status(today: today), color: item.course?.color ?? .accentColor, size: 18, isDeadline: node.isDeadline)
         } else {
             Image(systemName: item.isLinkedDone ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: isNarrow ? 15 : 17))
+                .font(.system(size: 17))
                 .foregroundStyle(item.isLinkedDone ? (item.course?.color ?? Color.plan) : Color.secondary)
-                .frame(width: isNarrow ? 16 : 18, height: isNarrow ? 16 : 18)
+                .frame(width: 18, height: 18)
         }
     }
 

@@ -678,9 +678,11 @@ private struct RuleEditor: View {
     @Binding var rule: RecurrenceRule
     let semester: SemesterCalendar?
 
+    @AppStorage(AppSettings.weekStartsOnSundayKey) private var startsOnSunday = false
+
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(1...7, id: \.self) { weekday in
+            ForEach(Calendar.displayedWeekdays(startingOnSunday: startsOnSunday), id: \.self) { weekday in
                 Toggle(DayFormat.weekdays([weekday]), isOn: Binding(
                     get: { rule.weekdays.contains(weekday) },
                     set: { isOn in
