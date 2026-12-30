@@ -36,7 +36,7 @@ import Testing
     let filter = PlanFilter()
 
     init() throws {
-        let schema = Schema([Semester.self, Course.self, Channel.self, Node.self, TodoItem.self, Exam.self, PlanItem.self])
+        let schema = AppSchema.current
         container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
         let file = try BackupCodec.decode(Data(Self.setup.utf8))
         semester = try #require(try BackupMapper.importFile(file, into: container.mainContext, replacing: false).first)
@@ -72,7 +72,7 @@ import Testing
         semester.addToPlan(node: try channel("Video", control).sortedNodes[0], on: today, in: context)
         func titles(_ kind: MenuBarSection.Kind) -> [String] {
             semester.menuBarSections(today: today, filter: filter).first { $0.kind == kind }?.entries.map {
-                switch $0 { case .plan(let item): item.title; case .node(_, let node): node.title; case .exam(let exam): exam.displayShortName }
+                switch $0 { case .plan(let item): item.title; case .node(_, let node): node.title; case .exam(let exam): exam.displayShortName; case .homework(let todo): todo.text }
             } ?? []
         }
         #expect(titles(.plan) == ["Bib", "Video 1"])

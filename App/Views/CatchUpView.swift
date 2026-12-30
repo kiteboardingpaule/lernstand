@@ -9,7 +9,7 @@ struct CatchUpView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.today) private var today
-    @State private var expanded: Set<PersistentIdentifier> = []
+    @State private var expanded: Set<String> = []
     @State private var confirmsRemoval = false
 
     private var start: Date { Semester.catchUpStart(today: today) }
@@ -21,7 +21,7 @@ struct CatchUpView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header(settings: settings, preview: preview)
                 if preview.openCount == 0 {
-                    Label("Bis zu den Klausuren ist nichts mehr offen.", systemImage: "checkmark.seal")
+                    Label("Bis zu den \(semester.mode.exams) ist nichts mehr offen.", systemImage: "checkmark.seal")
                         .foregroundStyle(.secondary)
                 } else {
                     verdict(settings: settings, preview: preview)
@@ -30,7 +30,7 @@ struct CatchUpView: View {
                 settingsCard(settings)
                 if !preview.courses.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionHeader(title: "Fächer nach Klausur", systemImage: "graduationcap")
+                        SectionHeader(title: "Fächer nach \(semester.mode.exam)", systemImage: "graduationcap")
                         ForEach(preview.courses) { item in
                             CatchUpCourseCard(item: item, isExpanded: expansion(item.id)) { selection = .course(item.course) }
                         }
@@ -40,11 +40,11 @@ struct CatchUpView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("Aufholplan")
-        .confirmationDialog("Aufholplan herausnehmen?", isPresented: $confirmsRemoval) {
+        .navigationTitle(semester.mode.catchUp)
+        .confirmationDialog("\(semester.mode.catchUp) herausnehmen?", isPresented: $confirmsRemoval) {
             Button("Herausnehmen", role: .destructive) { withAnimation(.snappy) { semester.removeCatchUp(today: today) } }
         } message: {
-            Text("Alles, was der Aufholplan ab heute verteilt hat, verschwindet aus dem Tagesplan und aus deinem Kalender. Selbst Geplantes und Erledigtes bleibt.")
+            Text("Alles, was der \(semester.mode.catchUp) ab heute verteilt hat, verschwindet aus dem Tagesplan und aus deinem Kalender. Selbst Geplantes und Erledigtes bleibt.")
         }
     }
 
@@ -54,7 +54,7 @@ struct CatchUpView: View {
         let isOutdated = settings.isActive && semester.differs(from: preview)
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Aufholplan")
+                Text(semester.mode.catchUp)
                     .font(.title.bold())
                 Text(!settings.isActive ? "Noch nicht eingetragen. Unten siehst du die Vorschau."
                      : isOutdated ? "Es hat sich etwas geändert. Morgen verteilt die App neu, oder du machst es jetzt."
@@ -68,7 +68,7 @@ struct CatchUpView: View {
                 Button("Neu verteilen") { apply(preview) }
                     .disabled(!isOutdated)
             } else {
-                Button("Aufholplan eintragen") { apply(preview) }
+                Button("\(semester.mode.catchUp) eintragen") { apply(preview) }
                     .buttonStyle(.borderedProminent)
                     .disabled(preview.assignments.isEmpty)
             }
@@ -120,7 +120,7 @@ struct CatchUpView: View {
                 parts.append("Mit \(DayFormat.duration(minutes: extra)) mehr je Lerntag geht alles auf. Oder du lässt etwas weg.")
             }
         } else {
-            parts.append("Auch lange Lerntage reichen nicht. Nimm weitere Lerntage dazu oder lass weg, was für die Klausur nicht zählt.")
+            parts.append("Auch lange Lerntage reichen nicht. Nimm weitere Lerntage dazu oder lass weg, was für die \(semester.mode.exam) nicht zählt.")
         }
         return parts.joined(separator: " ")
     }
@@ -134,7 +134,7 @@ struct CatchUpView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             SteadyStepper(label: "Tage zum Wiederholen", value: Binding(get: { settings.bufferDays }, set: { value in update { $0.bufferDays = value } }),
-                          range: 0...21, suffix: (settings.bufferDays == 1 ? "Tag" : "Tage") + " zum Wiederholen vor jeder Klausur", isStrong: true)
+                          range: 0...21, suffix: (settings.bufferDays == 1 ? "Tag" : "Tage") + " zum Wiederholen vor jeder \(semester.mode.exam)", isStrong: true)
             FreeDaysEditor(ranges: Binding(get: { settings.freeDays }, set: { value in update { $0.freeDays = value } }), today: today)
         }
         .padding(14)
@@ -143,7 +143,7 @@ struct CatchUpView: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
     }
 
-    private func expansion(_ id: PersistentIdentifier) -> Binding<Bool> {
+    private func expansion(_ id: String) -> Binding<Bool> {
         Binding(get: { expanded.contains(id) }, set: { isOn in
             withAnimation(.snappy) { if isOn { expanded.insert(id) } else { expanded.remove(id) } }
         })
@@ -313,7 +313,7 @@ private struct CatchUpCourseCard: View {
 
     private var facts: String {
         func rate(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "de_DE"))) }
-        let end = item.exam.map { "Klausur \(DayFormat.short($0.date)) (\(DayFormat.relative($0.date, today: today)))" } ?? "ohne Klausur, bis Vorlesungsende"
+        let end = item.exam.map { "\($0.kind.name) \(DayFormat.short($0.date)) (\(DayFormat.relative($0.date, today: today)))" } ?? (item.course.semester?.mode == .school ? "ohne Prüfung, bis Ende des Schuljahrs" : "ohne Klausur, bis Vorlesungsende")
         var parts = [end, "\(item.entries.count) offen", "nötig \(rate(item.neededPerWeek)) pro Woche, zuletzt \(rate(item.pacePerWeek))"]
         if let last = item.lastDay { parts.append("fertig \(DayFormat.short(last))") }
         return parts.joined(separator: " · ")
@@ -346,7 +346,7 @@ private struct CatchUpCourseCard: View {
         case .fits: "Passt in den Plan, und dein Tempo der letzten 3 Wochen reicht."
         case .faster: "Passt in den Plan, aber du musst mehr schaffen als in den letzten 3 Wochen."
         case .tight: "Passt nur, wenn du die Zeit zum Wiederholen mit benutzt."
-        case .tooMuch: "So viel passt bis zur Klausur nicht mehr in dein Pensum."
+        case .tooMuch: "So viel passt bis dahin nicht mehr in dein Pensum."
         }
     }
 
@@ -357,7 +357,7 @@ private struct CatchUpCourseCard: View {
             Text(entry.day.map { DayFormat.short($0) } ?? "passt nicht")
                 .monospacedDigit()
                 .foregroundStyle(entry.day == nil ? Color.red : entry.isLate ? Color.orange : Color.secondary)
-                .help(entry.isManual ? "Selbst geplant" : entry.isLate ? "In der Zeit zum Wiederholen" : "Vom Aufholplan verteilt")
+                .help(entry.isManual ? "Selbst geplant" : entry.isLate ? "In der Zeit zum Wiederholen" : "Automatisch verteilt")
             if entry.isManual {
                 Image(systemName: "hand.point.up.left").foregroundStyle(.secondary).help("Selbst geplant")
             }
@@ -370,7 +370,7 @@ private struct CatchUpCourseCard: View {
     private func name(_ node: Node) -> some View {
         HStack(spacing: 6) {
             Text(node.title).fontWeight(.medium)
-            if let topic = node.trimmedTopic { Text(topic).foregroundStyle(.secondary).lineLimit(1) }
+            if let topic = node.topicDetail { Text(topic).foregroundStyle(.secondary).lineLimit(1) }
             if node.isDeadline, let date = node.dateText { Text("Frist \(date)").foregroundStyle(.red).lineLimit(1) }
         }
     }

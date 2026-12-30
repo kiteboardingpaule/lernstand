@@ -3,10 +3,11 @@ import SwiftData
 import SwiftUI
 
 /// Rahmen für alle Editor-Sheets: Titel, Formular, Abbrechen/Sichern.
-private struct EditorSheet<Content: View>: View {
+struct EditorSheet<Content: View>: View {
     let title: String
     let canSave: Bool
     let onSave: () -> Void
+    var idealHeight: CGFloat = 620
     @ViewBuilder let content: Content
 
     @Environment(\.dismiss) private var dismiss
@@ -32,7 +33,7 @@ private struct EditorSheet<Content: View>: View {
             .padding(16)
         }
         .frame(width: 480)
-        .frame(minHeight: 300, idealHeight: 620)
+        .frame(minHeight: 300, idealHeight: idealHeight)
     }
 }
 
@@ -48,6 +49,9 @@ struct SemesterEditor: View {
     @State private var end: Date
     @State private var breaks: [EditableRange]
     @State private var confirmDelete = false
+    @State private var mode: StudyMode
+    /// Nur beim Anlegen eines Schuljahrs.
+    @State private var subjects: [String] = []
 
     /// Mit eigener Kennung: Beim Löschen einer Zeile über den Index greifen die Datumsfelder sonst ins Leere.
     private struct EditableRange: Identifiable {
@@ -56,9 +60,11 @@ struct SemesterEditor: View {
         var end: Date
     }
 
-    init(semester: Semester?) {
+    init(semester: Semester?, mode: StudyMode = .university) {
         self.semester = semester
-        let defaults = Self.defaults(for: .now)
+        let mode = semester?.mode ?? mode
+        _mode = State(initialValue: mode)
+        let defaults = Self.defaults(for: .now, mode: mode)
         _name = State(initialValue: semester?.name ?? defaults.name)
         _start = State(initialValue: semester?.startDate ?? defaults.start)
         _end = State(initialValue: semester?.endDate ?? defaults.end)
@@ -66,13 +72,30 @@ struct SemesterEditor: View {
     }
 
     var body: some View {
-        EditorSheet(title: semester == nil ? "Neues Semester" : "Semester bearbeiten",
+        EditorSheet(title: semester == nil ? mode.newTerm : "\(mode.term) bearbeiten",
                     canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty && start <= end && breaks.allSatisfy { $0.start <= $0.end },
                     onSave: save) {
             Section {
-                TextField("Name", text: $name, prompt: Text("WS 26/27"))
-                DatePicker("Vorlesungsbeginn", selection: $start, displayedComponents: .date)
-                DatePicker("Vorlesungsende", selection: $end, displayedComponents: .date)
+                Picker("Modus", selection: Binding(get: { mode }, set: changeMode)) {
+                    ForEach(StudyMode.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                TextField("Name", text: $name, prompt: Text(mode == .school ? "Schuljahr 26/27" : "WS 26/27"))
+                DatePicker(mode.termStart, selection: $start, displayedComponents: .date)
+                DatePicker(mode.termEnd, selection: $end, displayedComponents: .date)
+            } footer: {
+                if semester != nil {
+                    Text("Den Modus kannst du jederzeit wechseln, alle Daten bleiben.")
+                }
+            }
+            if semester == nil, mode == .school {
+                Section {
+                    SubjectPicker(selection: $subjects)
+                } header: {
+                    Text("Deine Fächer")
+                } footer: {
+                    Text("Klick alles an, was du hast. Ändern geht später jederzeit.")
+                }
             }
             Section {
                 ForEach($breaks) { $range in
@@ -99,13 +122,15 @@ struct SemesterEditor: View {
                     breaks.append(EditableRange(start: start, end: Calendar.semester.date(byAdding: .day, value: 6, to: start)!))
                 }
             } header: {
-                Text("Vorlesungsfreie Zeiten")
+                Text(mode.breaks)
             } footer: {
-                Text("An diesen Tagen erzeugt die App keine Termine, z. B. über Weihnachten.")
+                Text(mode == .school
+                     ? "„Bis zur nächsten Stunde“ überspringt diese Tage. Trag deine Ferien ein, sie sind je nach Bundesland verschieden."
+                     : "An diesen Tagen erzeugt die App keine Termine, z. B. über Weihnachten.")
             }
             if let semester {
                 Section {
-                    Button("Semester löschen …", role: .destructive) { confirmDelete = true }
+                    Button("\(mode.term) löschen …", role: .destructive) { confirmDelete = true }
                         .confirmationDialog("„\(semester.name)“ mit allen Fächern löschen?", isPresented: $confirmDelete) {
                             Button("Löschen", role: .destructive) {
                                 semester.remove()
@@ -117,6 +142,18 @@ struct SemesterEditor: View {
         }
     }
 
+    /// Beim Anlegen passt der Vorschlag mit, solange nichts daran geändert wurde. Bei einem vorhandenen Zeitraum bleibt alles andere stehen.
+    private func changeMode(_ new: StudyMode) {
+        let old = Self.defaults(for: .now, mode: mode)
+        mode = new
+        guard semester == nil, name == old.name, start == old.start, end == old.end else { return }
+        let fresh = Self.defaults(for: .now, mode: new)
+        name = fresh.name
+        start = fresh.start
+        end = fresh.end
+        breaks = fresh.breaks.map { EditableRange(start: $0.start, end: $0.end) }
+    }
+
     private func save() {
         let calendar = Calendar.semester
         let target = semester ?? Semester(name: name, startDate: start, endDate: end)
@@ -125,7 +162,12 @@ struct SemesterEditor: View {
         target.startDate = calendar.startOfDay(for: start)
         target.endDate = calendar.startOfDay(for: end)
         target.breaks = breaks.map { DayRange(start: calendar.startOfDay(for: $0.start), end: calendar.startOfDay(for: $0.end)) }
+        target.mode = mode
         if semester == nil {
+            if mode == .school {
+                target.applySchoolDefaults()
+                target.addCourses(named: subjects, in: context)
+            }
             target.activate(in: context)
         } else {
             target.rebuildAllChannels(in: context)
@@ -133,12 +175,18 @@ struct SemesterEditor: View {
     }
 
     /// Vorschlag nach typischem Semesterrhythmus: WS Mitte Okt.–Mitte Feb., SS Mitte Apr.–Ende Juli.
-    static func defaults(for date: Date) -> (name: String, start: Date, end: Date, breaks: [DayRange]) {
+    /// Das Schuljahr läuft überall vom 1. August bis 31. Juli, egal wann die Ferien liegen.
+    static func defaults(for date: Date, mode: StudyMode = .university) -> (name: String, start: Date, end: Date, breaks: [DayRange]) {
         let calendar = Calendar.semester
         let year = calendar.component(.year, from: date)
         let month = calendar.component(.month, from: date)
         func day(_ y: Int, _ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: y, month: m, day: d))! }
 
+        if mode == .school {
+            let startYear = month >= 8 ? year : year - 1
+            return ("Schuljahr \(startYear % 100)/\((startYear + 1) % 100)", day(startYear, 8, 1), day(startYear + 1, 7, 31),
+                    [DayRange(start: day(startYear, 12, 24), end: day(startYear + 1, 1, 6))])
+        }
         if (4...8).contains(month) {
             return ("SS \(year % 100)", day(year, 4, 13), day(year, 7, 24), [])
         }
@@ -161,6 +209,9 @@ struct CourseEditor: View {
     @State private var shortName: String
     @State private var color: Color
     @State private var ects: Int
+    @State private var lessons: [Int]
+
+    private var isSchool: Bool { semester?.mode == .school }
 
     init(course: Course?, semester: Semester?, onCreate: @escaping (Course) -> Void) {
         self.course = course
@@ -170,6 +221,7 @@ struct CourseEditor: View {
         _shortName = State(initialValue: course?.shortName ?? "")
         _color = State(initialValue: course?.color ?? Color(hex: semester?.nextCourseColor ?? Palette.color(at: 0))!)
         _ects = State(initialValue: course?.ects ?? 0)
+        _lessons = State(initialValue: course?.lessonWeekdays ?? [])
     }
 
     var body: some View {
@@ -177,10 +229,20 @@ struct CourseEditor: View {
                     canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty,
                     onSave: save) {
             Section {
-                TextField("Name", text: $name, prompt: Text("Grundlagen der Turbomaschinen"))
-                TextField("Kurzname", text: $shortName, prompt: Text("Turbo (optional)"))
-                Stepper(value: $ects, in: 0...30) {
-                    Text(ects == 0 ? "ECTS: –" : "ECTS: \(ects)")
+                TextField("Name", text: $name, prompt: Text(isSchool ? "Mathe" : "Grundlagen der Turbomaschinen"))
+                TextField("Kurzname", text: $shortName, prompt: Text(isSchool ? "M (optional)" : "Turbo (optional)"))
+                // In der Schule nur, wenn schon etwas eingetragen ist.
+                if !isSchool || ects > 0 {
+                    Stepper(value: $ects, in: 0...30) {
+                        Text(ects == 0 ? "ECTS: –" : "ECTS: \(ects)")
+                    }
+                }
+            }
+            if isSchool {
+                Section {
+                    LabeledContent("Unterricht am") { WeekdayButtons(weekdays: $lessons, color: color, name: name) }
+                } footer: {
+                    Text("Neue Hausaufgaben sind dann von selbst bis zur nächsten Stunde fällig.")
                 }
             }
             Section("Farbe") {
@@ -213,7 +275,78 @@ struct CourseEditor: View {
         target.shortName = shortName.trimmingCharacters(in: .whitespaces)
         target.colorHex = color.hexString
         target.ects = ects
+        target.lessonWeekdays = lessons
         if course == nil { onCreate(target) }
+    }
+}
+
+// MARK: Hausaufgabe
+
+struct HomeworkEditor: View {
+    let todo: TodoItem?
+    let semester: Semester?
+    let today: Date
+
+    @Environment(\.modelContext) private var context
+    @State private var course: Course?
+    @State private var text: String
+    @State private var hasDue: Bool
+    @State private var due: Date
+    /// Solange kein Tag gewählt ist, folgt er dem Fach.
+    @State private var isDueChosen: Bool
+
+    init(todo: TodoItem?, semester: Semester?, course: Course?, today: Date) {
+        self.todo = todo
+        self.semester = semester
+        self.today = today
+        _course = State(initialValue: course)
+        _text = State(initialValue: todo?.text ?? "")
+        _hasDue = State(initialValue: todo == nil || todo?.dueDate != nil)
+        _due = State(initialValue: todo?.dueDate ?? semester?.suggestedDueDate(for: course, today: today) ?? today)
+        _isDueChosen = State(initialValue: todo?.dueDate != nil)
+    }
+
+    var body: some View {
+        EditorSheet(title: todo == nil ? "Neue Hausaufgabe" : "Hausaufgabe bearbeiten",
+                    canSave: semester != nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    onSave: save, idealHeight: 380) {
+            Section {
+                Picker("Fach", selection: $course) {
+                    Text("Ohne Fach").tag(Course?.none)
+                    ForEach(semester?.sortedCourses ?? []) { Text($0.name).tag(Optional($0)) }
+                }
+                TextField("Aufgabe", text: $text, prompt: Text("S. 34 Nr. 5 a–d"), axis: .vertical)
+                    .lineLimit(1...4)
+            }
+            Section {
+                Toggle("Mit Termin", isOn: $hasDue)
+                if hasDue, let semester {
+                    DatePicker("Fertig bis", selection: Binding(get: { due }, set: { due = $0; isDueChosen = true }), displayedComponents: .date)
+                    HStack {
+                        ForEach(DueSuggestion.all(for: course, in: semester, today: today)) { suggestion in
+                            Button("\(suggestion.title) · \(DayFormat.short(suggestion.day))") { due = suggestion.day; isDueChosen = true }
+                                .controlSize(.small)
+                        }
+                    }
+                }
+            }
+        }
+        .onChange(of: course) {
+            guard !isDueChosen, let semester else { return }
+            due = semester.suggestedDueDate(for: course, today: today)
+        }
+    }
+
+    private func save() {
+        guard let semester else { return }
+        let day = hasDue ? Calendar.semester.startOfDay(for: due) : nil
+        guard let todo else {
+            semester.addHomework(text, course: course, due: day, in: context)
+            return
+        }
+        todo.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        todo.dueDate = day
+        if todo.course !== course { todo.move(to: course, in: semester) }
     }
 }
 
@@ -229,13 +362,29 @@ struct ExamEditor: View {
     @State private var date: Date
     @State private var isTentative: Bool
     @State private var note: String
+    @State private var kind: ExamKind
+    @State private var topics: [DraftTopic]
+    @State private var newTopics = ""
+
+    /// Ein Themengebiet im Formular; mit `node`, wenn es schon gespeichert ist.
+    private struct DraftTopic: Identifiable {
+        let id = UUID()
+        var node: Node?
+        var text: String
+    }
+
+    private var isSchool: Bool { semester?.mode == .school }
 
     init(exam: Exam?, semester: Semester?, course: Course?) {
         self.exam = exam
         self.semester = semester
+        // In der Schule sind Kurzarbeiten häufiger als Klausuren.
+        _kind = State(initialValue: exam?.kind ?? (semester?.mode == .school ? .shortExam : .exam))
+        _topics = State(initialValue: (exam?.liveTopics ?? []).map { DraftTopic(node: $0, text: $0.topic ?? "") })
         _course = State(initialValue: course)
         _title = State(initialValue: exam?.course == nil ? exam?.title ?? "" : "")
-        _date = State(initialValue: exam?.date ?? semester?.endDate ?? .now)
+        let suggested = semester?.mode == .school ? Calendar.semester.date(byAdding: .day, value: 7, to: .now) : semester?.endDate
+        _date = State(initialValue: exam?.date ?? suggested ?? .now)
         _isTentative = State(initialValue: exam?.isTentative ?? false)
         _note = State(initialValue: exam?.note ?? "")
     }
@@ -243,10 +392,17 @@ struct ExamEditor: View {
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
-        EditorSheet(title: exam == nil ? "Neue Klausur" : "Klausur bearbeiten",
+        let noun = semester?.mode.exam ?? "Klausur"
+        EditorSheet(title: exam == nil ? "Neue \(noun)" : "\(noun) bearbeiten",
                     canSave: course != nil || !trimmedTitle.isEmpty,
                     onSave: save) {
             Section {
+                // An der Uni nur, wenn es keine gewöhnliche Klausur ist.
+                if isSchool || kind != .exam {
+                    Picker("Art", selection: $kind) {
+                        ForEach(ExamKind.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                }
                 Picker("Fach", selection: $course) {
                     Text("Ohne Fach").tag(Course?.none)
                     ForEach(semester?.sortedCourses ?? []) { course in
@@ -259,11 +415,36 @@ struct ExamEditor: View {
                 DatePicker("Datum", selection: $date, displayedComponents: .date)
                 Toggle("Termin steht noch nicht fest (voraussichtlich)", isOn: $isTentative)
             }
+            if isSchool || !topics.isEmpty { topicSection }
             Section("Notiz") {
                 TextField("Notiz", text: $note, prompt: Text("Uhrzeit, Raum, Hilfsmittel …"), axis: .vertical)
                     .lineLimit(2...5)
                     .labelsHidden()
             }
+        }
+    }
+
+    private var topicSection: some View {
+        Section {
+            ForEach($topics) { $topic in
+                HStack {
+                    TextField("Thema", text: $topic.text).labelsHidden()
+                    Button { topics.removeAll { $0.id == topic.id } } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Thema löschen")
+                }
+            }
+            if course == nil {
+                Text("Wähl oben ein Fach, dann kannst du Themengebiete eintragen.").foregroundStyle(.secondary)
+            } else {
+                TextField("Neue Themen", text: $newTopics, prompt: Text("Eins je Zeile, z. B.\nBruchrechnung\nTerme und Gleichungen"), axis: .vertical)
+                    .lineLimit(3...8)
+                    .labelsHidden()
+            }
+        } header: {
+            Text("Themengebiete")
+        } footer: {
+            Text("Eine Liste lässt sich einfügen: Jede Zeile wird ein Thema zum Abhaken. Der \(semester?.mode.catchUp ?? "Aufholplan") verteilt sie auf die Tage davor.")
         }
     }
 
@@ -276,6 +457,26 @@ struct ExamEditor: View {
         target.date = Calendar.semester.startOfDay(for: date)
         target.isTentative = isTentative
         target.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        target.kind = kind
+        saveTopics(of: target)
+        // Die Note folgt ihrer Prüfung, auch in ein anderes Fach.
+        if let grade = target.grade {
+            if let course { grade.course = course }
+            grade.copyFromExam()
+        }
+    }
+
+    private func saveTopics(of exam: Exam) {
+        let kept = Set(topics.compactMap { $0.node?.persistentModelID })
+        for node in exam.liveTopics where !kept.contains(node.persistentModelID) { node.removeTopic() }
+        for topic in topics {
+            guard let node = topic.node else { continue }
+            let text = topic.text.trimmingCharacters(in: .whitespaces)
+            // Leer geräumt heißt nicht gelöscht, dafür gibt es das Minus.
+            if !text.isEmpty, node.topic != text { node.topic = text }
+            course?.adopt(node, in: context)
+        }
+        course?.addTopics(newTopics, exam: exam, in: context)
     }
 }
 

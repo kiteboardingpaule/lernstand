@@ -281,7 +281,7 @@ struct PlanRow: View {
                 Image(systemName: "flag.checkered")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .help("Vom Aufholplan verteilt")
+                    .help("Vom \(item.semester?.mode.catchUp ?? "Aufholplan") verteilt")
             }
             if let hint = item.hint(today: today) {
                 Text(hint.text)
@@ -472,6 +472,12 @@ struct SuggestionRow: View {
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     plannedHint
+                    if todo.isHomework, let due = todo.dueDate {
+                        Text(DayFormat.relative(due, today: today))
+                            .font(.callout)
+                            .foregroundStyle(todo.isUrgent(today: today) ? Color.red : Color.secondary)
+                            .fixedSize()
+                    }
                 }
             }
             .padding(.vertical, 2)
@@ -527,7 +533,7 @@ struct TodayPlanCard: View {
                     .buttonStyle(.link)
             }
             if items.isEmpty {
-                Text("Leg fest, was du heute abarbeitest: Termine, Fristen, Todos oder eigene Aufgaben, in deiner Reihenfolge.")
+                Text("Leg fest, was du heute abarbeitest: \(semester.mode == .school ? "Hausaufgaben, Themen" : "Termine, Fristen"), Todos oder eigene Aufgaben, in deiner Reihenfolge.")
                     .foregroundStyle(.secondary)
             } else {
                 PlanBar(fraction: progress.fraction)

@@ -23,7 +23,7 @@ struct SemesterProgressApp: App {
     let container: ModelContainer = {
         // Vor dem Öffnen der Datenbank: Läuft noch eine alte Version, soll sie erst zu Ende sichern.
         Installation.prepare()
-        let schema = Schema([Semester.self, Course.self, Channel.self, Node.self, TodoItem.self, Exam.self, PlanItem.self])
+        let schema = AppSchema.current
         let folder = AppSettings.dataFolder
         do {
             if AppSettings.isRunningTests {
@@ -114,7 +114,7 @@ struct SettingsView: View {
                 if let semester = semesters.first(where: \.isActive) ?? semesters.first {
                     CalendarSyncForm(semester: semester)
                 } else {
-                    ContentUnavailableView("Noch kein Semester", systemImage: "calendar", description: Text("Leg zuerst ein Semester an."))
+                    ContentUnavailableView("Noch nichts angelegt", systemImage: "calendar", description: Text("Leg zuerst ein Semester oder Schuljahr an."))
                 }
             }
         }
@@ -129,9 +129,19 @@ private struct GeneralSettingsView: View {
     @AppStorage(AppSettings.reminderMinutesKey) private var reminderMinutes = 18 * 60
 
     @Environment(\.modelContext) private var context
+    @Query(filter: #Predicate<Semester> { $0.removedAt == nil }, sort: \Semester.startDate, order: .reverse) private var semesters: [Semester]
 
     var body: some View {
         Form {
+            if let semester = semesters.first(where: \.isActive) ?? semesters.first {
+                Section {
+                    ModeCards(mode: Binding(get: { semester.mode }, set: { semester.mode = $0 }))
+                } header: {
+                    Text("Modus für „\(semester.name)“")
+                } footer: {
+                    Text("Jederzeit umschaltbar. Es ändern sich nur Begriffe, Seiten und Vorschläge, deine Daten bleiben vollständig. Zeitraum und Ferien stellst du im Hauptfenster oben links am Namen ein.")
+                }
+            }
             Section {
                 Toggle("Ausfall verschiebt Nummern", isOn: $shiftOnCancel)
             } footer: {
@@ -140,10 +150,10 @@ private struct GeneralSettingsView: View {
             Section {
                 Toggle("In der Menüleiste anzeigen", isOn: $showMenuBar)
             } footer: {
-                Text("Symbol mit der Zahl „offen“ (Rückstand und noch laufende Fristen); beim Klick Klausuren, Fristen, Tagesplan und Heute zum Abhaken, nach Fächern filterbar. Der Rückstand erscheint dort, wenn im Tagesplan nichts mehr offen ist. Solange das Symbol da ist, schließt ⌘W nur das Fenster und die App läuft weiter; ⌘Q beendet sie.")
+                Text("Symbol mit der Zahl „offen“ (Rückstand, noch laufende Fristen und offene Hausaufgaben); beim Klick Hausaufgaben, Klausuren, Fristen, Tagesplan und Heute zum Abhaken, nach Fächern filterbar. Der Rückstand erscheint dort, wenn im Tagesplan nichts mehr offen ist. Solange das Symbol da ist, schließt ⌘W nur das Fenster und die App läuft weiter; ⌘Q beendet sie.")
             }
             Section {
-                Toggle("An Fristen erinnern", isOn: $remindersEnabled)
+                Toggle("An Fristen und Hausaufgaben erinnern", isOn: $remindersEnabled)
                 DatePicker("Uhrzeit", selection: Binding(
                     get: { Calendar.semester.date(bySettingHour: reminderMinutes / 60, minute: reminderMinutes % 60, second: 0, of: .now) ?? .now },
                     set: { newValue in
@@ -153,7 +163,7 @@ private struct GeneralSettingsView: View {
                 ), displayedComponents: .hourAndMinute)
                 .disabled(!remindersEnabled)
             } footer: {
-                Text("Mitteilung 2 Tage und 1 Tag vor jeder Frist, die noch nicht abgehakt ist.")
+                Text("Mitteilung 2 Tage und 1 Tag vor jeder Frist, die noch nicht abgehakt ist. Offene Hausaufgaben für morgen kommen gesammelt am Tag davor.")
             }
             BackupSection()
             UpdateSection()
@@ -220,6 +230,8 @@ struct AppActions {
     var importBackup: () -> Void
     var exportBackup: () -> Void
     var newCourse: () -> Void
+    var newHomework: () -> Void
+    var newExam: () -> Void
 }
 
 private struct AppActionsKey: FocusedValueKey {
@@ -266,6 +278,12 @@ struct AppCommands: Commands {
         CommandGroup(after: .newItem) {
             Button("Neues Fach …") { actions?.newCourse() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(actions == nil)
+            Button("Neue Hausaufgabe …") { actions?.newHomework() }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .disabled(actions == nil)
+            Button("Neue Klausur oder Prüfung …") { actions?.newExam() }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
                 .disabled(actions == nil)
         }
         CommandGroup(replacing: .importExport) {

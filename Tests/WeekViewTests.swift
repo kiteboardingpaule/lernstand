@@ -16,7 +16,7 @@ import Testing
     let monday: Date
 
     init() throws {
-        let schema = Schema([Semester.self, Course.self, Channel.self, Node.self, TodoItem.self, Exam.self, PlanItem.self])
+        let schema = AppSchema.current
         container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
         let file = try BackupCodec.decode(Data(ModelTests.setup.utf8))
         semester = try #require(try BackupMapper.importFile(file, into: container.mainContext, replacing: false).first)

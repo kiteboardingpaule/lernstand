@@ -14,8 +14,19 @@ struct ExamRow: View {
     var isNarrow = false
 
     @Environment(\.today) private var today
+    @Environment(\.studyMode) private var studyMode
 
     var body: some View {
+        // Wird es eng, fällt zuerst der Stand der Themen weg, dann das Datum: „in 9 Tagen“ sagt dasselbe.
+        ViewThatFits(in: .horizontal) {
+            if !isNarrow, exam.topicProgress != nil { row(showsTopics: true) }
+            row(showsTopics: false)
+            row(showsTopics: false, showsDate: false)
+        }
+        .help([exam.displayName, exam.kind.name, DayFormat.full(exam.date), exam.note].filter { !$0.isEmpty }.joined(separator: "\n"))
+    }
+
+    private func row(showsTopics: Bool, showsDate: Bool = true) -> some View {
         HStack(spacing: isNarrow ? 8 : 10) {
             Circle()
                 .fill(exam.color)
@@ -24,6 +35,11 @@ struct ExamRow: View {
             Text(isNarrow ? exam.displayShortName : exam.displayName)
                 .fontWeight(.medium)
                 .lineLimit(1)
+            if studyMode == .school || exam.kind != .exam {
+                Text(exam.kind.name)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
             if exam.liveCourse?.isHidden == true {
                 // Neben dem Namen, damit die Datumsspalte gerade bleibt.
                 Image(systemName: "eye.slash")
@@ -31,25 +47,30 @@ struct ExamRow: View {
                     .help("Fach ausgeblendet: steht nicht in der Übersicht")
             }
             if exam.isTentative {
-                Text("voraussichtlich")
-                    .font(.caption)
+                TentativeBadge()
+            }
+            if !isNarrow { ExamGradeBadge(exam: exam) }
+            Spacer(minLength: 8)
+            if showsTopics, let progress = exam.topicProgress {
+                Label("\(progress.done)/\(progress.total)", systemImage: "text.book.closed")
+                    .labelIconToTitleSpacing(4)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
-                    .overlay(Capsule().strokeBorder(.separator))
+                    .monospacedDigit()
+                    .fixedSize()
+                    .help("\(progress.done) von \(progress.total) \(progress.total == 1 ? "Thema" : "Themen") gelernt")
+            }
+            if showsDate {
+                Text(DayFormat.short(exam.date))
+                    .monospacedDigit()
                     .fixedSize()
             }
-            Spacer(minLength: 8)
-            Text(DayFormat.short(exam.date))
-                .monospacedDigit()
-                .fixedSize()
             Text(DayFormat.relative(exam.date, today: today))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .frame(minWidth: isNarrow ? 72 : 90, alignment: .trailing)
                 .fixedSize()
         }
-        .help([exam.displayName, DayFormat.full(exam.date), exam.note].filter { !$0.isEmpty }.joined(separator: "\n"))
     }
 }
 
@@ -76,7 +97,7 @@ struct DeadlineRow: View {
                 .fontWeight(.semibold)
                 .lineLimit(1)
                 .fixedSize()
-            if let topic = node.trimmedTopic {
+            if let topic = node.topicDetail {
                 Text(topic)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -102,34 +123,52 @@ struct DeadlineRow: View {
     }
 }
 
-/// Seite „Klausuren“: alle Termine, anlegen, bearbeiten, löschen.
+/// Seite „Klausuren“ bzw. „Prüfungen“: alle Termine, anlegen, bearbeiten, löschen.
 struct ExamsView: View {
     let semester: Semester
 
     @Environment(\.modelContext) private var context
     @Environment(\.today) private var today
     @Environment(\.presentSheet) private var presentSheet
+    /// Nur diese Arten; leer = alle. Gilt, bis die Seite verlassen wird.
+    @State private var chosenKinds: Set<ExamKind> = []
+
+    init(semester: Semester, kinds: Set<ExamKind> = []) {
+        self.semester = semester
+        _chosenKinds = State(initialValue: kinds)
+    }
 
     var body: some View {
         let start = Calendar.semester.startOfDay(for: today)
-        let exams = semester.allExams
+        let kinds = semester.examKinds
+        // Gibt es eine gewählte Art nicht mehr, zählt sie nicht: Sonst bliebe die Seite ohne Grund leer.
+        let filter = chosenKinds.intersection(kinds.map(\.kind))
+        let exams = semester.allExams.filter { filter.isEmpty || filter.contains($0.kind) }
         let upcoming = exams.filter { $0.date >= start }
         let past = exams.filter { $0.date < start }
+        let mode = semester.mode
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("Klausuren")
+                    Text(mode.exams)
                         .font(.title.bold())
                     Spacer()
                     Button { presentSheet(.newExam(semester, nil)) } label: {
-                        Label("Klausur", systemImage: "plus")
+                        Label(mode.exam, systemImage: "plus")
                     }
                 }
-                Text("Klick auf eine Klausur zum Bearbeiten. Klausuren stehen in der Übersicht und im Menüleisten-Symbol ganz oben.")
+                Text(mode == .school
+                     ? "Klausuren, Kurzarbeiten, Stegreifaufgaben, Kurztests und Referate. Trag ein, was drankommt, und hak ab, was du kannst. Der Lernplan verteilt den Rest auf die Tage davor."
+                     : "Klick auf eine Klausur zum Bearbeiten. Klausuren stehen in der Übersicht und im Menüleisten-Symbol ganz oben.")
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if kinds.count > 1 {
+                    ExamKindFilter(kinds: kinds, selection: $chosenKinds, active: filter)
+                }
 
                 if exams.isEmpty {
-                    Text("Noch keine Klausuren eingetragen.")
+                    Text("Noch keine \(mode.exams) eingetragen.")
                         .foregroundStyle(.secondary)
                 }
                 if !upcoming.isEmpty {
@@ -143,31 +182,74 @@ struct ExamsView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("Klausuren")
+        .navigationTitle(semester.mode.exams)
+        // Neu Eingetragenes soll man sehen, auch wenn gerade nach einer anderen Art gefiltert ist.
+        .onChange(of: semester.allExams.count) { old, new in if new > old { withAnimation(.snappy) { chosenKinds = [] } } }
     }
 
     private func list(_ exams: [Exam], title: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: title, systemImage: "graduationcap")
             ForEach(exams) { exam in
-                ExamRow(exam: exam)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 10)
-                .background(RoundedRectangle(cornerRadius: 8).fill(.background.secondary))
-                .contentShape(Rectangle())
-                .onTapGesture { presentSheet(.editExam(exam)) }
-                .contextMenu {
-                    Button("Bearbeiten …") { presentSheet(.editExam(exam)) }
-                    Button("Löschen", role: .destructive) { withAnimation(.snappy) { exam.remove() } }
-                }
-                if !exam.note.isEmpty {
-                    Text(MarkdownInline.attributed(exam.note))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 29)
+                if (semester.mode == .school && title == "Anstehend") || !exam.liveTopics.isEmpty {
+                    ExamCard(exam: exam)
+                } else {
+                    ExamRow(exam: exam)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(.background.secondary))
+                    .contentShape(Rectangle())
+                    .onTapGesture { presentSheet(.editExam(exam)) }
+                    .contextMenu {
+                        Button("Bearbeiten …") { presentSheet(.editExam(exam)) }
+                        ExamGradeButton(exam: exam)
+                        Button("Löschen", role: .destructive) { withAnimation(.snappy) { exam.remove() } }
+                    }
+                    if !exam.note.isEmpty {
+                        Text(MarkdownInline.attributed(exam.note))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 29)
+                    }
                 }
             }
         }
+    }
+}
+
+/// Arten von Prüfungen zum An- und Abwählen, mit Anzahl; mehrere lassen sich zusammen zeigen.
+private struct ExamKindFilter: View {
+    let kinds: [(kind: ExamKind, count: Int)]
+    @Binding var selection: Set<ExamKind>
+    let active: Set<ExamKind>
+
+    var body: some View {
+        FlowLayout(spacing: 6, lineSpacing: 6) {
+            chip("Alle", systemImage: nil, isOn: active.isEmpty) { selection = [] }
+            ForEach(kinds, id: \.kind) { item in
+                chip("\(item.count == 1 ? item.kind.name : item.kind.pluralName) \(item.count)", systemImage: item.kind.systemImage, isOn: active.contains(item.kind)) {
+                    selection = active.symmetricDifference([item.kind])
+                }
+            }
+        }
+    }
+
+    private func chip(_ title: String, systemImage: String?, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy(duration: 0.2), action) } label: {
+            HStack(spacing: 5) {
+                if let systemImage { Image(systemName: systemImage).font(.caption) }
+                Text(title)
+            }
+            .font(.callout)
+            .foregroundStyle(isOn ? .primary : .secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Color.exam.opacity(isOn ? 0.4 : 0.1)))
+            .overlay(Capsule().strokeBorder(Color.exam.opacity(isOn ? 0.95 : 0.3)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

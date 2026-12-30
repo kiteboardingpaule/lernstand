@@ -14,14 +14,25 @@ struct OverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header(summary)
-                // Ganz oben: Klausuren, dann Fristen, dann der Tagesplan und die Todos.
-                ExamsAndDeadlines(semester: semester, selection: $selection)
+                if isSchool, courses.isEmpty { SubjectSetupCard(semester: semester) }
+                // Ganz oben, was einen Termin hat, dann der Tagesplan und die Todos.
+                if isSchool, semester.showsDeadlines {
+                    CardPair { homework } second: { exams }
+                    deadlines
+                } else if isSchool {
+                    CardPair { homework } second: { exams }
+                } else {
+                    CardPair { exams } second: { deadlines }
+                    if semester.showsHomework { homework }
+                }
                 TodayPlanCard(semester: semester) { selection = .plan }
                 GeneralTodosCard(semester: semester, openCourse: { selection = .course($0) }) { selection = .general }
 
                 if courses.isEmpty {
-                    Text("Noch keine Fächer. Leg oben rechts mit + eins an oder importier eine Setup-Datei (Ablage → Importieren).")
-                        .foregroundStyle(.secondary)
+                    if !isSchool {
+                        Text("Noch keine Fächer. Leg oben rechts mit + eins an oder importier eine Setup-Datei (Ablage → Importieren).")
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 12)], spacing: 12) {
                         ForEach(courses) { course in
@@ -42,11 +53,26 @@ struct OverviewView: View {
         .navigationTitle("Übersicht")
     }
 
+    private var isSchool: Bool { semester.mode == .school }
+
+    private var homework: some View { HomeworkCard(semester: semester) { selection = .homework } }
+    private var exams: some View { ExamsCard(semester: semester) { selection = .exams } }
+    private var deadlines: some View { DeadlinesCard(semester: semester) { selection = .deadlines } }
+
+    /// „Ferien bis 6.1.“ oder „Ferien in 12 Tagen“, sonst nichts.
+    private var holidayText: String? {
+        let day = Calendar.semester.startOfDay(for: today)
+        if let now = semester.breaks.first(where: { $0.contains(day) }) { return "frei bis \(DayFormat.short(now.end))" }
+        return semester.breaks.map(\.start).filter { $0 > day }.min().map { "nächste Ferien \(DayFormat.relative($0, today: today))" }
+    }
+
     private func header(_ summary: ProgressSummary) -> some View {
         let calendar = semester.calendar
         let week = calendar.lectureWeek(of: today)
         let weekText: String
-        if week < 1 {
+        if isSchool {
+            weekText = holidayText ?? DayFormat.long(today)
+        } else if week < 1 {
             weekText = "Beginnt am \(DayFormat.full(semester.startDate))"
         } else if week > calendar.weekCount {
             weekText = "Vorlesungszeit vorbei"
@@ -55,14 +81,19 @@ struct OverviewView: View {
         }
 
         return HStack(spacing: 20) {
-            PercentRing(summary: summary, color: .accentColor, size: 72)
+            // Ohne etwas zum Abhaken stünde dort nur eine Null.
+            if !isSchool || summary.total > 0 {
+                PercentRing(summary: summary, color: .accentColor, size: 72)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(semester.name)
                     .font(.largeTitle.bold())
                 Text("\(weekText) · \(DayFormat.full(semester.startDate)) – \(DayFormat.full(semester.endDate))")
                     .foregroundStyle(.secondary)
-                Text("\(summary.done) von \(summary.total) erledigt")
-                    .foregroundStyle(.secondary)
+                if !isSchool || summary.total > 0 {
+                    Text("\(summary.done) von \(summary.total) \(isSchool && semester.hasOnlyTopics ? "Themen gelernt" : "erledigt")")
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             VStack(spacing: 2) {
@@ -97,6 +128,7 @@ struct OverviewView: View {
         }
     }
 
+    @ViewBuilder
     private func backlogSection(_ courses: [Course]) -> some View {
         let groups = courses.compactMap { course -> (Course, [Node])? in
             let nodes = course.visibleChannels.flatMap(\.sortedNodes)
@@ -104,7 +136,12 @@ struct OverviewView: View {
                 .sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
             return nodes.isEmpty ? nil : (course, nodes)
         }
-        return VStack(alignment: .leading, spacing: 12) {
+        // In der Schule gibt es ihn nur, wenn Kanäle mit Terminen da sind.
+        if !isSchool || !groups.isEmpty { backlogList(groups) }
+    }
+
+    private func backlogList(_ groups: [(Course, [Node])]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Rückstand", systemImage: "tray.full")
             if groups.isEmpty {
                 Text("Alles nachgearbeitet.")
@@ -157,23 +194,21 @@ private struct GeneralTodosCard: View {
     }
 }
 
-/// Klausuren und Fristen nebeneinander, bei schmalem Fenster untereinander.
-private struct ExamsAndDeadlines: View {
-    let semester: Semester
-    @Binding var selection: SidebarItem?
+/// Zwei Kacheln nebeneinander, bei schmalem Fenster untereinander.
+private struct CardPair<First: View, Second: View>: View {
+    @ViewBuilder let first: First
+    @ViewBuilder let second: Second
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 12) {
-                ExamsCard(semester: semester) { selection = .exams }
-                    .frame(idealWidth: 360, maxWidth: .infinity)
-                DeadlinesCard(semester: semester) { selection = .deadlines }
-                    .frame(idealWidth: 360, maxWidth: .infinity)
+                first.frame(idealWidth: 360, maxWidth: .infinity)
+                second.frame(idealWidth: 360, maxWidth: .infinity)
             }
             .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 12) {
-                ExamsCard(semester: semester) { selection = .exams }
-                DeadlinesCard(semester: semester) { selection = .deadlines }
+                first
+                second
             }
         }
     }
@@ -190,9 +225,10 @@ private struct ExamsCard: View {
 
     var body: some View {
         let exams = semester.upcomingExams(today: today)
+        let mode = semester.mode
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Label("Klausuren", systemImage: "graduationcap")
+                Label(mode.exams, systemImage: "graduationcap")
                     .font(.headline)
                     .foregroundStyle(Color.exam)
                 if let next = exams.first {
@@ -204,14 +240,18 @@ private struct ExamsCard: View {
                     .buttonStyle(.link)
             }
             if exams.isEmpty {
-                Text("Keine anstehenden Klausuren.")
+                Text("Keine anstehenden \(mode.exams).")
                     .foregroundStyle(.secondary)
-                Button("Klausur eintragen …") { presentSheet(.newExam(semester, nil)) }
+                Button("\(mode.exam) eintragen …") { presentSheet(.newExam(semester, nil)) }
                     .buttonStyle(.link)
             } else {
                 ForEach(exams.prefix(Self.maxRows)) { ExamRow(exam: $0) }
                 if exams.count > Self.maxRows {
                     Button("+ \(exams.count - Self.maxRows) weitere", action: showAll)
+                        .buttonStyle(.link)
+                }
+                if mode == .school {
+                    Button("Prüfung eintragen …") { presentSheet(.newExam(semester, nil)) }
                         .buttonStyle(.link)
                 }
             }
@@ -265,7 +305,12 @@ private struct CourseCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                PercentRing(summary: summary, color: course.color, size: 44)
+                if course.semester?.mode == .school, summary.total == 0 {
+                    // Noch keine Themengebiete: ein Ring mit 0 % sähe nach Rückstand aus.
+                    Image(systemName: "book.closed.fill").font(.title2).foregroundStyle(course.color).frame(width: 44, height: 44)
+                } else {
+                    PercentRing(summary: summary, color: course.color, size: 44)
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(course.name)
                         .font(.headline)

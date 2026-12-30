@@ -131,7 +131,7 @@ struct StudyBlockEditor: View {
                     HStack(spacing: 5) {
                         if let course = item.course { Text(course.displayShortName).fontWeight(.semibold).foregroundStyle(color).fixedSize() }
                         Text(item.title).fontWeight(.medium)
-                        if let detail = item.node?.trimmedTopic { Text(detail).foregroundStyle(.secondary) }
+                        if let detail = item.node?.topicDetail { Text(detail).foregroundStyle(.secondary) }
                     }
                     .lineLimit(1)
                     .strikethrough(item.isLinkedDone)

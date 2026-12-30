@@ -5,6 +5,11 @@ import SwiftData
 // CloudKit-tauglich: jedes Attribut hat einen Default oder ist optional,
 // alle Relationships sind optional, keine Unique-Constraints.
 
+/// Alle gespeicherten Typen, für die App und die Tests dieselben.
+enum AppSchema {
+    static let current = Schema([Semester.self, Course.self, Channel.self, Node.self, TodoItem.self, Exam.self, Grade.self, PlanItem.self])
+}
+
 @Model
 final class Semester {
     var name: String = ""
@@ -13,6 +18,10 @@ final class Semester {
     /// JSON von `[DayRange]`; Zugriff über `breaks`.
     var breaksData: Data = Data()
     var isActive: Bool = false
+    /// Uni oder Schule; Zugriff über `mode`. Ändert nur Darstellung und Vorgaben, nie die Daten.
+    var modeRaw: String = StudyMode.university.rawValue
+    /// Noten oder Punkte; Zugriff über `gradeScale`.
+    var gradeScaleRaw: String = GradeScale.marks.rawValue
     /// Entfernt, aber bis zum nächsten Start noch mit ⌘Z zurückzuholen.
     var removedAt: Date?
     /// JSON von `CatchUpSettings`; Zugriff über `catchUp`.
@@ -55,6 +64,10 @@ final class Course {
     var shortName: String = ""
     var colorHex: String = "#3B82F6"
     var ects: Int = 0
+    /// ISO-Wochentage mit Unterricht (Stundenplan); daraus folgt „bis zur nächsten Stunde“.
+    var lessonWeekdays: [Int] = []
+    /// JSON von `GradeWeighting`; leer = üblich, also halb und halb. Zugriff über `gradeWeighting`.
+    var gradeWeightingData: Data = Data()
     /// Freitext neben den Todos.
     var notes: String = ""
     /// Ausgeblendet: zählt nirgends mit (Übersicht, offen, Rückstand, Menüleiste, Erinnerungen).
@@ -75,6 +88,9 @@ final class Course {
     /// Wird das Fach gelöscht, bleibt die Klausur mit ihrem Namen stehen.
     @Relationship(deleteRule: .nullify, inverse: \Exam.course)
     var exams: [Exam]? = []
+
+    @Relationship(deleteRule: .cascade, inverse: \Grade.course)
+    var grades: [Grade]? = []
 
     init(name: String, colorHex: String, sortOrder: Int) {
         self.name = name
@@ -97,6 +113,8 @@ final class Channel {
     /// Ausfall verschiebt die Nummern statt den Node als ausgefallen zu markieren.
     var shiftOnCancel: Bool = true
     var isCollapsed: Bool = false
+    /// Sammelt die Themengebiete der Prüfungen: eine Liste statt einer Kette, benannt nach dem Thema statt nach der Nummer.
+    var isTopicList: Bool = false
     /// Ausgeblendet: zählt nirgends mit (Fortschritt, offen, Rückstand, Übersicht, Erinnerungen).
     var isHidden: Bool = false
     /// Nur „Ohne Termin“: so viele Nodes werden je Sonntag freigeschaltet; 0 = kein Freigabe-Rhythmus.
@@ -169,6 +187,8 @@ final class Node {
     var removedAt: Date?
 
     var channel: Channel?
+    /// Prüfung, für die das Themengebiet gelernt wird.
+    var exam: Exam?
 
     /// Fällt der Node weg, verschwindet er auch aus den Tagesplänen.
     @Relationship(deleteRule: .cascade, inverse: \PlanItem.node)
@@ -201,10 +221,13 @@ final class Node {
     }
 }
 
-/// Freies Todo eines Fachs oder, ohne Fach, unter „Allgemein“ des Semesters.
+/// Freies Todo eines Fachs oder, ohne Fach, unter „Allgemein“ des Semesters. Mit `isHomework` eine Hausaufgabe.
 @Model
 final class TodoItem {
     var text: String = ""
+    var isHomework: Bool = false
+    /// Nur Hausaufgaben: Mitternacht des Tags, zu dem sie fertig sein soll.
+    var dueDate: Date?
     var isDone: Bool = false
     /// Wann abgehakt; zählt für den Tagesplan und den Verlauf.
     var doneAt: Date?
@@ -225,10 +248,12 @@ final class TodoItem {
     }
 }
 
-/// Klausur des Semesters, meist zu einem Fach. `title` trägt den Namen auch ohne Fach.
+/// Klausur oder andere Prüfung, meist zu einem Fach. `title` trägt den Namen auch ohne Fach.
 @Model
 final class Exam {
     var title: String = ""
+    /// Klausur, Kurzarbeit, Test …; Zugriff über `kind`.
+    var kindRaw: String = ExamKind.exam.rawValue
     var date: Date = Date.now
     /// Termin steht noch nicht sicher fest („voraussichtlich“).
     var isTentative: Bool = false
@@ -240,8 +265,40 @@ final class Exam {
     var semester: Semester?
     var course: Course?
 
+    /// Wird die Prüfung gelöscht, bleiben ihre Themengebiete beim Fach.
+    @Relationship(deleteRule: .nullify, inverse: \Node.exam)
+    var topics: [Node]? = []
+
+    /// Höchstens eine nicht entfernte. Wird die Prüfung gelöscht, bleibt die Note beim Fach.
+    @Relationship(deleteRule: .nullify, inverse: \Grade.exam)
+    var grades: [Grade]? = []
+
     init(title: String, date: Date) {
         self.title = title
+        self.date = date
+    }
+}
+
+/// Eine Note in einem Fach, zu einer Prüfung oder für sich (mündlich).
+@Model
+final class Grade {
+    /// Genau wie eingetragen, in der Skala aus `isPoints`.
+    var value: Double = 0
+    var isPoints: Bool = false
+    /// Siehe `GradeKind`; bei einer Prüfung gilt deren Art.
+    var kindRaw: String = GradeKind.participation.rawValue
+    /// Wofür, z. B. „Abfrage Vokabeln“.
+    var title: String = ""
+    var date: Date = Date.now
+    /// Entfernt, aber bis zum nächsten Start noch mit ⌘Z zurückzuholen.
+    var removedAt: Date?
+    var createdAt: Date = Date.now
+
+    var course: Course?
+    var exam: Exam?
+
+    init(value: Double, date: Date) {
+        self.value = value
         self.date = date
     }
 }

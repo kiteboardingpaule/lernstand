@@ -22,6 +22,7 @@ extension Channel: Removable {}
 extension Node: Removable {}
 extension TodoItem: Removable {}
 extension Exam: Removable {}
+extension Grade: Removable {}
 extension PlanItem: Removable {}
 
 extension Node {
@@ -44,6 +45,16 @@ extension TodoItem {
 extension Exam {
     /// Das Fach, solange es nicht entfernt ist. Die Klausur bleibt dann mit ihrem Namen stehen.
     var liveCourse: Course? { course?.isPresent == true ? course : nil }
+
+    /// Themengebiete in ihrer Reihenfolge, ohne entfernte.
+    var liveTopics: [Node] {
+        (topics ?? []).filter { $0.semester != nil }.sorted { $0.index < $1.index }
+    }
+}
+
+extension Node {
+    /// Die Prüfung, solange sie nicht entfernt ist.
+    var liveExam: Exam? { exam?.isPresent == true ? exam : nil }
 }
 
 extension PlanItem {

@@ -26,7 +26,7 @@ extension Semester {
     }
 
     func summary(today: Date) -> ProgressSummary {
-        visibleCourses.reduce(ProgressSummary()) { $0 + $1.summary(today: today) }
+        visibleCourses.reduce(Course.homeworkSummary(sortedGeneralTodos, today: today)) { $0 + $1.summary(today: today) }
     }
 
     /// Nodes mit passendem Status, nach Datum sortiert, jeweils mit ihrem Fach.
@@ -51,8 +51,9 @@ extension Semester {
     }
 
     @discardableResult
-    func addExam(title: String, date: Date, course: Course?, in context: ModelContext) -> Exam {
+    func addExam(title: String, date: Date, course: Course?, kind: ExamKind = .exam, in context: ModelContext) -> Exam {
         let exam = Exam(title: title, date: Calendar.semester.startOfDay(for: date))
+        exam.kind = kind
         context.insert(exam)
         exam.semester = self
         exam.course = course
@@ -101,10 +102,10 @@ extension Semester {
     var nextCourseSortOrder: Int { (sortedCourses.last?.sortOrder ?? -1) + 1 }
 
     /// Alle Todos auf einen Blick: erst die allgemeinen, dann die der Fächer in der Reihenfolge der Seitenleiste.
-    /// Ausgeblendete Fächer und solche ohne Todos fehlen.
+    /// Ausgeblendete Fächer und solche ohne Todos fehlen, ebenso Hausaufgaben: Die haben ihre eigene Seite.
     var todoGroups: [TodoGroup] {
-        [TodoGroup(course: nil, todos: sortedGeneralTodos)]
-            + visibleCourses.map { TodoGroup(course: $0, todos: $0.sortedTodos) }.filter { !$0.todos.isEmpty }
+        [TodoGroup(course: nil, todos: sortedGeneralTodos.filter { !$0.isHomework })]
+            + visibleCourses.map { TodoGroup(course: $0, todos: $0.plainTodos) }.filter { !$0.todos.isEmpty }
     }
 
     /// Neues Todo unter „Allgemein“, ans Ende der Liste.
@@ -134,7 +135,7 @@ extension Course {
     }
 
     func summary(today: Date) -> ProgressSummary {
-        visibleChannels.reduce(ProgressSummary()) { $0 + $1.summary(today: today) }
+        visibleChannels.reduce(Course.homeworkSummary(sortedTodos, today: today)) { $0 + $1.summary(today: today) }
     }
 
     var openTodoCount: Int { sortedTodos.filter { !$0.isDone }.count }
@@ -182,6 +183,8 @@ extension Channel {
     /// „Mo 14:15, Mi 13:00 (14-tägig)“
     var scheduleDescription: String {
         switch kind {
+        case .unscheduled where isTopicList:
+            return "für Prüfungen"
         case .unscheduled where hasRelease:
             return "Freigabe sonntags · \(releaseRhythmText)" + (releaseStartWeek > 1 ? " ab Woche \(releaseStartWeek)" : "")
                 + (graceDays > 0 ? " · \(graceDays) Tage Puffer" : "")
@@ -215,7 +218,7 @@ extension Channel {
     /// Termine nach den aktuellen Kanaleinstellungen neu erzeugen. Bei Fristen ohne
     /// Regel werden `manualDeadlines` übernommen, sonst bleiben die vorhandenen Daten.
     func rebuildNodes(manualDeadlines: [Date]? = nil, in context: ModelContext) {
-        guard course?.semester != nil else { return }
+        guard course?.semester != nil, !isTopicList else { return }
         if kind == .deadlines, !usesRules, manualDeadlines == nil {
             // Einzelne Fristen nach Datum nummerieren, jede mit ihrem Haken und Thema.
             setSingleDeadlines(sortedNodes.compactMap { node in node.date.map { (node, $0) } }, in: context)
@@ -492,7 +495,10 @@ extension Channel {
 }
 
 extension Node {
-    var title: String { "\(channel?.name ?? "") \(index)" }
+    var title: String {
+        if isTopic { return trimmedTopic ?? "Thema \(index)" }
+        return "\(channel?.name ?? "") \(index)"
+    }
 
     var isDeadline: Bool { channel?.kind == .deadlines }
 
@@ -525,9 +531,10 @@ extension Node {
         return DayFormat.short(date) + (time.map { " " + $0.string } ?? "")
     }
 
-    /// Thema, sonst Datum und Uhrzeit.
+    /// Thema, sonst Datum und Uhrzeit; bei Themengebieten die Prüfung.
     var subtitle: String {
-        trimmedTopic ?? dateText ?? (lostItsDate ? "kein Termin" : "")
+        if isTopic { return liveExam.map { "\($0.kind.name) \(DayFormat.short($0.date))" } ?? "" }
+        return trimmedTopic ?? dateText ?? (lostItsDate ? "kein Termin" : "")
     }
 
     /// Kanal mit Regeln, aber im Semester ist kein Termin mehr frei (z. B. nach Ausfällen).
@@ -557,9 +564,9 @@ extension Course {
         (exams ?? []).filter(\.isPresent).sorted { $0.date < $1.date }
     }
 
-    /// Fristen-Kanäle zuerst, sonst in der gewohnten Reihenfolge.
+    /// Fristen-Kanäle zuerst, sonst in der gewohnten Reihenfolge. Themengebiete stehen bei ihren Prüfungen.
     var displayChannels: [Channel] {
-        let visible = visibleChannels
+        let visible = visibleChannels.filter { !$0.isTopicList }
         return visible.filter { $0.kind == .deadlines } + visible.filter { $0.kind != .deadlines }
     }
 }

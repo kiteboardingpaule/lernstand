@@ -34,8 +34,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: local.paul.SemesterProgress
         # Muster 1.2.3: großer Umbau, neue Funktionen, Fehlerbehebungen. Darunter dieselbe Version als Zahl
         # (1.2.3 → 10203, siehe `AppVersion.swift`); `release.sh` und die Tests prüfen, dass beide zusammenpassen.
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "10000"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "10100"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Lernstand
         INFOPLIST_KEY_CFBundleDevelopmentRegion: de

@@ -3,119 +3,49 @@
   "version": 1,
   "semesters": [
     {
-      "name": "Beispiel: 1. Halbjahr 26/27",
-      "start": "2026-09-14",
-      "end": "2027-02-12",
+      "name": "Beispiel: Schuljahr 26/27",
+      "start": "2026-08-01",
+      "end": "2027-07-31",
+      "mode": "schule",
       "breaks": [
         { "start": "2026-11-02", "end": "2026-11-06" },
-        { "start": "2026-12-23", "end": "2027-01-08" }
+        { "start": "2026-12-24", "end": "2027-01-08" },
+        { "start": "2027-03-22", "end": "2027-04-02" }
       ],
       "isActive": true,
       "generalTodos": [
         { "text": "Schulbücher besorgen", "isDone": true },
-        { "text": "Elternbrief unterschreiben" },
-        { "text": "Referatsthema für Deutsch wählen" }
+        { "text": "Elternbrief unterschreiben" }
       ],
-      "generalNotes": "## Notizen\nAlles, was zu keinem Fach gehört. Markdown geht auch:\n\n- [x] Büchereiausweis verlängern\n- [ ] Sportzeug am Donnerstag\n- **Fett**, *kursiv* und Links wie https://claude.ai",
+      "generalNotes": "## Notizen\nAlles, was zu keinem Fach gehört. Markdown geht auch:\n\n- [x] Büchereiausweis verlängern\n- [ ] Sportzeug am Donnerstag",
       "exams": [
-        { "name": "Mathematik", "course": "Mathematik", "date": "2026-12-03" },
-        { "name": "Englisch", "course": "Englisch", "date": "2027-01-20" },
-        { "name": "Deutsch", "course": "Deutsch", "date": "2027-02-02", "tentative": true }
+        {
+          "name": "Mathe", "course": "Mathe", "date": "2027-01-21", "kind": "schulaufgabe", "note": "2. Stunde, Taschenrechner erlaubt",
+          "topics": ["Terme umformen", "Lineare Gleichungen", "Gleichungssysteme", "Textaufgaben"]
+        },
+        { "name": "Englisch", "course": "Englisch", "date": "2027-01-15", "kind": "test", "topics": ["Unit 3: Vokabeln", "Simple Past und Present Perfect"] },
+        { "name": "Physik", "course": "Physik", "date": "2027-02-04", "kind": "kurzarbeit", "tentative": true, "topics": ["Geschwindigkeit", "Freier Fall"] },
+        { "name": "Geschichte", "course": "Geschichte", "date": "2027-02-19", "kind": "referat", "topics": ["Quellen suchen", "Folien", "Vortrag üben"] }
       ],
       "subjects": [
         {
-          "name": "Mathematik",
-          "shortName": "Mathe",
-          "channels": [
-            { "name": "HA", "kind": "regular", "weekdays": [1, 3], "done": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] },
-            {
-              "name": "Kapitel",
-              "kind": "unscheduled",
-              "count": 6,
-              "nodes": [
-                { "index": 1, "topic": "Funktionen", "isDone": true },
-                { "index": 2, "topic": "Ableitung", "isDone": true },
-                { "index": 3, "topic": "Kurvendiskussion" },
-                { "index": 4, "topic": "Integralrechnung" },
-                { "index": 5, "topic": "Stochastik" },
-                { "index": 6, "topic": "Vektoren" }
-              ]
-            }
+          "name": "Mathe", "shortName": "M", "lessons": [1, 3, 5],
+          "grades": [
+            { "value": 3, "kind": "schulaufgabe", "date": "2026-11-12" },
+            { "value": 2, "kind": "stegreifaufgabe", "date": "2026-10-20" },
+            { "value": 1, "kind": "mitarbeit", "title": "An der Tafel", "date": "2026-12-02" }
           ],
           "todos": [
-            { "text": "Formelsammlung kaufen", "isDone": true },
-            { "text": "Altschulaufgaben rechnen" }
-          ],
-          "notes": "Schulaufgabe am 3.12.: **Kapitel 1 bis 3**."
-        },
-        {
-          "name": "Deutsch",
-          "channels": [
-            { "name": "HA", "kind": "regular", "weekdays": [2], "done": [1, 2, 3, 4, 5, 6, 7, 8] },
-            {
-              "name": "Abgaben",
-              "kind": "deadlines",
-              "nodes": [
-                { "index": 1, "date": "2026-10-20", "topic": "Erörterung", "isDone": true },
-                { "index": 2, "date": "2026-11-17", "topic": "Referat Sturm und Drang" },
-                { "index": 3, "date": "2026-12-15", "topic": "Lesetagebuch" }
-              ]
-            },
-            {
-              "name": "Lektüre",
-              "kind": "unscheduled",
-              "count": 5,
-              "nodes": [
-                { "index": 1, "topic": "Faust: Prolog", "isDone": true },
-                { "index": 2, "topic": "Nacht" },
-                { "index": 3, "topic": "Vor dem Tor" },
-                { "index": 4, "topic": "Studierzimmer" },
-                { "index": 5, "topic": "Gretchentragödie" }
-              ]
-            }
+            { "text": "S. 84 Nr. 3 und 4", "homework": true, "due": "2027-01-11" },
+            { "text": "S. 80 Nr. 1", "homework": true, "due": "2026-12-23", "isDone": true },
+            { "text": "Geodreieck kaufen" }
           ]
         },
-        {
-          "name": "Englisch",
-          "channels": [
-            { "name": "HA", "kind": "regular", "weekdays": [2, 4], "done": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] },
-            {
-              "name": "Vokabeln",
-              "kind": "unscheduled",
-              "count": 5,
-              "nodes": [
-                { "index": 1, "topic": "Unit 1", "isDone": true },
-                { "index": 2, "topic": "Unit 2", "isDone": true },
-                { "index": 3, "topic": "Unit 3" },
-                { "index": 4, "topic": "Unit 4" },
-                { "index": 5, "topic": "Unit 5" }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "Physik",
-          "channels": [
-            { "name": "HA", "kind": "regular", "weekdays": [4], "done": [1, 2, 3, 4, 5, 6, 7] },
-            {
-              "name": "Protokolle",
-              "kind": "deadlines",
-              "nodes": [
-                { "index": 1, "date": "2026-10-15", "topic": "Pendel", "isDone": true },
-                { "index": 2, "date": "2026-11-19", "topic": "Freier Fall" }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "Geschichte",
-          "channels": [
-            { "name": "HA", "kind": "regular", "weekdays": [5], "intervalWeeks": 2, "done": [1, 2, 3] }
-          ],
-          "todos": [
-            { "text": "Quellen für das Referat suchen" }
-          ]
-        }
+        { "name": "Deutsch", "shortName": "D", "lessons": [1, 2, 4], "todos": [{ "text": "Lektüre bis Kapitel 5 lesen", "homework": true, "due": "2027-01-12" }] },
+        { "name": "Englisch", "shortName": "E", "lessons": [2, 4, 5], "todos": [{ "text": "Workbook S. 41", "homework": true, "due": "2027-01-12" }] },
+        { "name": "Physik", "lessons": [3, 4] },
+        { "name": "Geschichte", "lessons": [5] },
+        { "name": "Sport", "lessons": [4] }
       ]
     }
   ]

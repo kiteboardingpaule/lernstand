@@ -54,7 +54,8 @@ struct CatchUpCourse: Identifiable {
     let pacePerWeek: Double
     let status: CatchUpStatus
 
-    var id: PersistentIdentifier { course.persistentModelID }
+    /// In der Schule hat ein Fach mehrere Prüfungen, jede mit ihren Themen.
+    var id: String { "\(course.persistentModelID.hashValue)-\(exam?.persistentModelID.hashValue ?? 0)" }
     var lastDay: Date? { entries.compactMap(\.day).max() }
 }
 
@@ -190,22 +191,26 @@ extension Semester {
         }
 
         struct Subject { let course: Course; let exam: Exam?; let due: Date; let latest: Date; let nodes: [Node] }
-        let subjects: [Subject] = visibleCourses.compactMap { course in
-            let exams = course.sortedExams
-            let exam = exams.first { calendar.startOfDay(for: $0.date) > today }
-            // Klausur vorbei: nichts mehr aufzuholen. Ganz ohne Klausur gilt das Ende der Vorlesungszeit.
-            guard exam != nil || exams.isEmpty else { return nil }
-            let end = calendar.startOfDay(for: endDate)
-            let latest = exam.map { shifted(calendar.startOfDay(for: $0.date), -1) } ?? end
-            let due = exam == nil ? end : max(today, shifted(latest, -settings.bufferDays))
-            let nodes = course.catchUpNodes
-            return nodes.isEmpty ? nil : Subject(course: course, exam: exam, due: due, latest: latest, nodes: nodes)
+        let subjects: [Subject] = visibleCourses.flatMap { course in
+            course.catchUpGroups(today: today).map { exam, nodes in
+                // Ganz ohne Klausur gilt das Ende der Vorlesungszeit.
+                let end = calendar.startOfDay(for: endDate)
+                let latest = exam.map { shifted(calendar.startOfDay(for: $0.date), -1) } ?? end
+                let due = exam == nil ? end : max(today, shifted(latest, -settings.bufferDays))
+                return Subject(course: course, exam: exam, due: due, latest: latest, nodes: nodes)
+            }
         }
 
         var tasks: [CatchUpTask] = []
         var taskNodes: [Node] = []
         var lastStudied: [Int: Date] = [:]
+        let learningDays = settings.weekdays.map { sync.time(weekday: $0).minutes }
+        let averageDay = max(30, learningDays.isEmpty ? 60 : learningDays.reduce(0, +) / learningDays.count)
         for (group, subject) in subjects.enumerated() {
+            // Themen einer Prüfung kommen erst in den letzten Wochen davor dran, bei viel Stoff entsprechend früher:
+            // Im Januar für den Test im März zu lernen, bringt nichts.
+            let topicMinutes = subject.nodes.filter(\.isTopic).reduce(0) { $0 + estimate($1) }
+            let topicStart = shifted(subject.latest, -max(14, settings.bufferDays + 7 + 3 * topicMinutes / averageDay))
             let packages = subject.course.packageNumbers()
             lastStudied[group] = subject.course.visibleChannels.flatMap(\.sortedNodes).filter(\.isDone).compactMap(\.doneAt).max()
             // Im Paket erst die Vorlesung, dann die Übung, auch wenn die Übung früher in der Woche lag.
@@ -224,7 +229,7 @@ extension Semester {
                                              isDeadline: true, current: current))
                 } else {
                     // Hat ein Termin sein Datum verloren (z. B. nach Ausfällen), kommt der Stoff nach dem davor.
-                    let earliest = max(start, date ?? (node.lostItsDate ? node.channel?.lastDate(before: node.index) : nil) ?? start)
+                    let earliest = max(start, date ?? (node.lostItsDate ? node.channel?.lastDate(before: node.index) : nil) ?? (node.isTopic && subject.exam != nil ? topicStart : start))
                     // Kommt die Vorlesung selbst erst kurz vor der Klausur, ist das kein Verzug.
                     let due = min(subject.latest, max(subject.due, shifted(earliest, 2)))
                     tasks.append(CatchUpTask(group: group, package: package, minutes: minutes, earliest: earliest, due: due, latest: subject.latest, current: current))
@@ -394,6 +399,27 @@ extension Course {
         visibleChannels.flatMap(\.sortedNodes).filter { $0.isSkipped && !$0.isDone }
     }
 
+    /// Offenes je Prüfung: Themengebiete für ihre eigene, alles andere für die nächste.
+    /// Was nur zu einer vergangenen Prüfung gehört, fällt weg; ist an der Uni die Klausur vorbei, das ganze Fach.
+    func catchUpGroups(today: Date) -> [(exam: Exam?, nodes: [Node])] {
+        let calendar = Calendar.semester
+        let today = calendar.startOfDay(for: today)
+        let exams = sortedExams
+        let upcoming = exams.filter { calendar.startOfDay(for: $0.date) > today }
+        var rest: [Node] = []
+        var byExam: [PersistentIdentifier: [Node]] = [:]
+        for node in catchUpNodes {
+            if let exam = node.liveExam {
+                byExam[exam.persistentModelID, default: []].append(node)
+            } else if let next = upcoming.first {
+                byExam[next.persistentModelID, default: []].append(node)
+            } else if exams.isEmpty || semester?.mode == .school {
+                rest.append(node)
+            }
+        }
+        return upcoming.compactMap { exam in byExam[exam.persistentModelID].map { (exam: exam, nodes: $0) } } + (rest.isEmpty ? [] : [(exam: nil, nodes: rest)])
+    }
+
     /// Alles Offene in der Reihenfolge, in der es drankommen soll: nach Datum, Kapitel ohne Termin gleichmäßig dazwischen.
     var catchUpNodes: [Node] {
         guard let semester else { return [] }
@@ -430,10 +456,12 @@ extension Course {
         func entries(_ channel: Channel) -> [StudyHabits.Entry] {
             channel.sortedNodes.map { StudyHabits.Entry(index: $0.index, date: $0.date, doneAt: $0.isDone ? $0.doneAt : nil) }
         }
-        let channels = visibleChannels
-        guard let lead = channels.first(where: { $0.kind != .deadlines }) ?? channels.first else { return [:] }
-        let leadEntries = entries(lead)
         var result: [PersistentIdentifier: Int] = [:]
+        // Jedes Themengebiet steht für sich und kommt nach dem laufenden Stoff.
+        for node in visibleChannels.filter(\.isTopicList).flatMap(\.sortedNodes) { result[node.persistentModelID] = 100_000 + node.index }
+        let channels = visibleChannels.filter { !$0.isTopicList }
+        guard let lead = channels.first(where: { $0.kind != .deadlines }) ?? channels.first else { return result }
+        let leadEntries = entries(lead)
         for channel in channels {
             let nodes = channel.sortedNodes
             let offset = channel === lead ? 0 : StudyHabits.offset(of: entries(channel), to: leadEntries, isDeadline: channel.kind == .deadlines)

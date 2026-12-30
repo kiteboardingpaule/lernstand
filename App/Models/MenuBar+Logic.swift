@@ -6,6 +6,7 @@ import SwiftData
 enum MenuBarEntry: Identifiable {
     case exam(Exam)
     case node(Course, Node)
+    case homework(TodoItem)
     case plan(PlanItem)
 
     /// Woran das Häkchen hängt: Dieselbe Frist unter „Fristen“ und im Tagesplan hat dieselbe Kennung.
@@ -13,6 +14,7 @@ enum MenuBarEntry: Identifiable {
         switch self {
         case .exam(let exam): exam.persistentModelID
         case .node(_, let node): node.persistentModelID
+        case .homework(let todo): todo.persistentModelID
         case .plan(let item): item.node?.persistentModelID ?? item.todo?.persistentModelID ?? item.persistentModelID
         }
     }
@@ -21,6 +23,7 @@ enum MenuBarEntry: Identifiable {
         switch self {
         case .exam(let exam): exam.liveCourse
         case .node(let course, _): course
+        case .homework(let todo): todo.course
         case .plan(let item): item.course
         }
     }
@@ -29,6 +32,7 @@ enum MenuBarEntry: Identifiable {
         switch self {
         case .exam: false
         case .node(_, let node): node.isDone
+        case .homework(let todo): todo.isDone
         case .plan(let item): item.isLinkedDone
         }
     }
@@ -37,6 +41,7 @@ enum MenuBarEntry: Identifiable {
         switch self {
         case .exam: break
         case .node(_, let node): node.setDone(!node.isDone)
+        case .homework(let todo): todo.setDone(!todo.isDone)
         case .plan(let item): item.toggle()
         }
     }
@@ -44,11 +49,12 @@ enum MenuBarEntry: Identifiable {
 
 struct MenuBarSection: Identifiable {
     enum Kind: String, CaseIterable {
-        case exams, deadlines, plan, today, released, backlog
+        case homework, exams, deadlines, plan, today, released, backlog
 
-        var title: String {
+        func title(in mode: StudyMode) -> String {
             switch self {
-            case .exams: "Klausuren"
+            case .homework: "Hausaufgaben"
+            case .exams: mode.exams
             case .deadlines: "Fristen"
             case .plan: "Tagesplan"
             case .today: "Heute"
@@ -59,6 +65,7 @@ struct MenuBarSection: Identifiable {
 
         var systemImage: String {
             switch self {
+            case .homework: "book"
             case .exams: "graduationcap"
             case .deadlines: "flag"
             case .plan: "list.bullet.clipboard"
@@ -73,6 +80,7 @@ struct MenuBarSection: Identifiable {
             switch self {
             case .exams: 3
             case .deadlines: 5
+            case .homework: 8
             case .plan: 12
             case .today, .released, .backlog: 8
             }
@@ -106,7 +114,11 @@ extension Semester {
             }.map { .node($0.course, $0.node) }
         }
 
+        // Ist sie für heute geplant, steht sie trotzdem hier, wie eine Frist.
+        let homework = allHomework.filter { !$0.isDone || kept[$0.persistentModelID] != nil }.map(MenuBarEntry.homework)
+
         let all: [(MenuBarSection.Kind, [MenuBarEntry])] = [
+            (.homework, homework),
             (.exams, upcomingExams(today: today).map { .exam($0) }),
             (.deadlines, entries(today: today) { node, _ in
                 node.isDeadline && (node.isOpen || kept[node.persistentModelID] != nil)

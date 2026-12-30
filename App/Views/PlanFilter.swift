@@ -82,8 +82,13 @@ final class PlanFilter {
 }
 
 extension PlanCandidate {
-    /// Termin oder Frist; Todos haben keinen.
-    var date: Date? { if case .node(_, let node) = self { node.date } else { nil } }
+    /// Termin, Frist oder Tag der Prüfung; Todos haben keinen, Hausaufgaben schon.
+    var date: Date? {
+        switch self {
+        case .node(_, let node): node.date ?? (node.isTopic ? node.liveExam?.date : nil)
+        case .todo(let todo): todo.dueDate
+        }
+    }
 }
 
 /// Fächer zum An- und Abwählen und die Sortierung.

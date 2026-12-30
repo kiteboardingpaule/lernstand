@@ -5,7 +5,9 @@ import UniformTypeIdentifiers
 
 enum SidebarItem: Hashable {
     case overview
+    case homework
     case exams
+    case grades
     case deadlines
     case plan
     case calendar
@@ -15,7 +17,7 @@ enum SidebarItem: Hashable {
 }
 
 enum SheetKind: Identifiable {
-    case newSemester
+    case newSemester(StudyMode)
     case editSemester(Semester)
     case newCourse(Semester)
     case editCourse(Course)
@@ -25,6 +27,16 @@ enum SheetKind: Identifiable {
     /// Neue Klausur, optional schon mit Fach.
     case newExam(Semester, Course?)
     case editExam(Exam)
+    /// Neue Hausaufgabe, optional schon mit Fach.
+    case newHomework(Semester, Course?)
+    case editHomework(TodoItem)
+    /// Neue Note, optional schon zu einer Prüfung.
+    case newGrade(Course, Exam?)
+    case editGrade(Grade)
+    /// Was im Fach wie viel zählt.
+    case gradeWeighting(Course)
+    /// Welches Fach an welchen Tagen.
+    case timetable(Semester)
     /// Fokus-Modus für einen Tag.
     case focus(Semester, Date)
     /// Lernzeiten und Abgleich mit dem Kalender.
@@ -41,6 +53,12 @@ enum SheetKind: Identifiable {
         case .importTopics(let channel): "importTopics-\(channel.persistentModelID.hashValue)"
         case .newExam(let semester, _): "newExam-\(semester.persistentModelID.hashValue)"
         case .editExam(let exam): "editExam-\(exam.persistentModelID.hashValue)"
+        case .newHomework(let semester, _): "newHomework-\(semester.persistentModelID.hashValue)"
+        case .editHomework(let todo): "editHomework-\(todo.persistentModelID.hashValue)"
+        case .newGrade(let course, let exam): "newGrade-\(course.persistentModelID.hashValue)-\(exam?.persistentModelID.hashValue ?? 0)"
+        case .editGrade(let grade): "editGrade-\(grade.persistentModelID.hashValue)"
+        case .gradeWeighting(let course): "gradeWeighting-\(course.persistentModelID.hashValue)"
+        case .timetable(let semester): "timetable-\(semester.persistentModelID.hashValue)"
         case .focus(_, let day): "focus-\(day.timeIntervalSinceReferenceDate)"
         case .calendarSync(let semester): "calendarSync-\(semester.persistentModelID.hashValue)"
         }
@@ -85,7 +103,7 @@ struct ContentView: View {
             .toolbar { toolbar(for: semester) }
         } else {
             WelcomeView(
-                onCreate: { sheet = .newSemester },
+                onCreate: { sheet = .newSemester($0) },
                 onImport: { isImporting = true }
             )
         }
@@ -94,10 +112,12 @@ struct ContentView: View {
     private func withPresentation(_ content: some View) -> some View {
         content
             .environment(\.today, today)
+            .environment(\.studyMode, activeSemester?.mode ?? .university)
             .environment(\.presentSheet, { sheet = $0 })
             .sheet(item: $sheet) { kind in
                 sheetContent(kind)
                     .environment(\.today, today)
+                    .environment(\.studyMode, activeSemester?.mode ?? .university)
             }
             .alert("Fehler", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") {}
@@ -126,12 +146,14 @@ struct ContentView: View {
                 Button("Alles ersetzen", role: .destructive) { runImport(file, replacing: true) }
                 Button("Abbrechen", role: .cancel) {}
             } message: { file in
-                Text("\(file.semesters.count) Semester in der Datei. Zu den vorhandenen Daten hinzufügen oder alles ersetzen?")
+                Text("\(counted(file.semesters.count, "Zeitraum", "Zeiträume")) (Semester oder Schuljahr) in der Datei. Zu den vorhandenen Daten hinzufügen oder alles ersetzen?")
             }
             .focusedSceneValue(\.appActions, AppActions(
                 importBackup: { isImporting = true },
                 exportBackup: startExport,
-                newCourse: { if let semester = activeSemester { sheet = .newCourse(semester) } }
+                newCourse: { if let semester = activeSemester { sheet = .newCourse(semester) } },
+                newHomework: { if let semester = activeSemester { sheet = .newHomework(semester, nil) } },
+                newExam: { if let semester = activeSemester { sheet = .newExam(semester, nil) } }
             ))
     }
 
@@ -146,6 +168,8 @@ struct ContentView: View {
             .onChange(of: activeSemester?.persistentModelID) {
                 selection = .overview
             }
+            // Manche Seiten gibt es nur in einem der beiden Modi.
+            .onChange(of: activeSemester?.modeRaw) { selection = .overview }
             .onChange(of: PageLink.shared.page, initial: true) { _, page in
                 guard let page else { return }
                 selection = page
@@ -178,8 +202,12 @@ struct ContentView: View {
     @ViewBuilder
     private func detail(for semester: Semester) -> some View {
         switch selection {
+        case .homework:
+            HomeworkView(semester: semester)
         case .exams:
             ExamsView(semester: semester)
+        case .grades:
+            GradesView(semester: semester, selection: $selection)
         case .deadlines:
             DeadlinesView(semester: semester)
         case .plan:
@@ -201,7 +229,7 @@ struct ContentView: View {
     private func toolbar(for semester: Semester) -> some ToolbarContent {
         ToolbarItem(placement: .navigation) {
             Menu {
-                Picker("Semester", selection: Binding(
+                Picker(semester.mode.term, selection: Binding(
                     get: { semester.persistentModelID },
                     set: { id in semesters.first { $0.persistentModelID == id }?.activate(in: context) }
                 )) {
@@ -209,8 +237,16 @@ struct ContentView: View {
                 }
                 .pickerStyle(.inline)
                 Divider()
-                Button("Semester bearbeiten …") { sheet = .editSemester(semester) }
-                Button("Neues Semester …") { sheet = .newSemester }
+                Button("\(semester.mode.term) bearbeiten …") { sheet = .editSemester(semester) }
+                Button("\(semester.mode.newTerm) …") { sheet = .newSemester(semester.mode) }
+                if semester.mode == .school {
+                    Button("Stundenplan …") { sheet = .timetable(semester) }
+                }
+                Divider()
+                Picker("Modus", selection: Binding(get: { semester.mode }, set: { mode in withAnimation(.snappy) { semester.mode = mode } })) {
+                    ForEach(StudyMode.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.inline)
             } label: {
                 Label(semester.name, systemImage: "calendar")
                     .labelStyle(.titleAndIcon)
@@ -223,17 +259,28 @@ struct ContentView: View {
             .help("Backup oder Ergänzung importieren (⇧⌘I)")
         }
         ToolbarItem(placement: .primaryAction) {
-            Button { sheet = .newCourse(semester) } label: {
-                Label("Fach hinzufügen", systemImage: "plus")
+            if semester.mode == .school {
+                Menu {
+                    Button("Hausaufgabe …") { sheet = .newHomework(semester, nil) }
+                    Button("Prüfung …") { sheet = .newExam(semester, nil) }
+                    Button("Fach …") { sheet = .newCourse(semester) }
+                } label: {
+                    Label("Hinzufügen", systemImage: "plus")
+                }
+                .help("Hausaufgabe, Prüfung oder Fach eintragen")
+            } else {
+                Button { sheet = .newCourse(semester) } label: {
+                    Label("Fach hinzufügen", systemImage: "plus")
+                }
+                .help("Fach hinzufügen")
             }
-            .help("Fach hinzufügen")
         }
     }
 
     @ViewBuilder
     private func sheetContent(_ kind: SheetKind) -> some View {
         switch kind {
-        case .newSemester: SemesterEditor(semester: nil)
+        case .newSemester(let mode): SemesterEditor(semester: nil, mode: mode)
         case .editSemester(let semester): SemesterEditor(semester: semester)
         case .newCourse(let semester): CourseEditor(course: nil, semester: semester) { selection = .course($0) }
         case .editCourse(let course): CourseEditor(course: course, semester: course.semester) { _ in }
@@ -242,6 +289,12 @@ struct ContentView: View {
         case .importTopics(let channel): TopicImportView(channel: channel)
         case .newExam(let semester, let course): ExamEditor(exam: nil, semester: semester, course: course)
         case .editExam(let exam): ExamEditor(exam: exam, semester: exam.semester, course: exam.liveCourse)
+        case .newHomework(let semester, let course): HomeworkEditor(todo: nil, semester: semester, course: course, today: today)
+        case .editHomework(let todo): HomeworkEditor(todo: todo, semester: todo.owningSemester, course: todo.course, today: today)
+        case .newGrade(let course, let exam): GradeEditor(grade: nil, course: course, exam: exam, today: today)
+        case .editGrade(let grade): GradeEditor(grade: grade, course: grade.course, exam: grade.liveExam, today: today)
+        case .gradeWeighting(let course): GradeWeightingSheet(course: course)
+        case .timetable(let semester): TimetableSheet(semester: semester)
         case .focus(let semester, let day): FocusView(semester: semester, day: day)
         case .calendarSync(let semester): CalendarSyncSheet(semester: semester)
         }
@@ -304,7 +357,7 @@ struct BackupDocument: FileDocument {
 }
 
 struct WelcomeView: View {
-    var onCreate: () -> Void
+    var onCreate: (StudyMode) -> Void
     var onImport: () -> Void
 
     var body: some View {
@@ -314,14 +367,15 @@ struct WelcomeView: View {
                 .foregroundStyle(.tint)
             Text("Lernstand")
                 .font(.largeTitle.bold())
-            Text("Leg ein Semester an oder importier eine Setup-Datei mit deinen Fächern.")
+            Text("Wofür brauchst du die App? Umstellen kannst du das jederzeit, ohne dass etwas verloren geht.")
                 .foregroundStyle(.secondary)
-            HStack {
-                Button("Setup-Datei importieren …", action: onImport)
-                Button("Semester anlegen", action: onCreate)
-                    .buttonStyle(.borderedProminent)
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(StudyMode.allCases, id: \.self) { mode in ModeCard(mode: mode) { onCreate(mode) } }
             }
-            .controlSize(.large)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 560)
+            Button("Sicherung oder Setup-Datei importieren …", action: onImport)
+                .controlSize(.large)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

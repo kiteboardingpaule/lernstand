@@ -8,6 +8,7 @@ struct CourseView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.today) private var today
     @Environment(\.presentSheet) private var presentSheet
+    @State private var showsPastExams = false
 
     var body: some View {
         let summary = course.summary(today: today)
@@ -15,10 +16,22 @@ struct CourseView: View {
             VStack(alignment: .leading, spacing: 28) {
                 header(summary)
 
-                // Ganz oben: Klausur, dann (unten) die Fristen-Kanäle vor allen anderen.
-                ForEach(course.sortedExams) { exam in
-                    CourseExamBanner(exam: exam)
+                if showsHomework { CourseHomework(course: course) }
+
+                // Klausuren vor den Kanälen, unter denen wiederum die Fristen vorn stehen.
+                ForEach(shownExams) { exam in
+                    if isSchool || !exam.liveTopics.isEmpty { ExamCard(exam: exam, showsCourse: false) } else { CourseExamBanner(exam: exam) }
                 }
+                let past = pastExams
+                if !past.isEmpty {
+                    DisclosureGroup("Vorbei (\(past.count))", isExpanded: $showsPastExams) {
+                        VStack(spacing: 12) { ForEach(past) { ExamCard(exam: $0, showsCourse: false) } }
+                            .padding(.top, 6)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                if isSchool || !course.sortedGrades.isEmpty { CourseGradeCard(course: course, showsName: false) }
+                if isSchool || !course.looseTopics.isEmpty { LooseTopics(course: course) }
 
                 if course.isHidden {
                     HStack(spacing: 10) {
@@ -32,7 +45,7 @@ struct CourseView: View {
                     .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
                 }
 
-                if course.sortedChannels.isEmpty {
+                if course.sortedChannels.isEmpty, !isSchool {
                     emptyChannels
                 } else {
                     ForEach(course.displayChannels) { channel in
@@ -45,7 +58,7 @@ struct CourseView: View {
                 }
 
                 TodosAndNotes(notes: $course.notes) {
-                    TodoListView(todos: course.sortedTodos) { text in
+                    TodoListView(todos: course.plainTodos) { text in
                         let todo = TodoItem(text: text, sortOrder: (course.sortedTodos.last?.sortOrder ?? -1) + 1)
                         context.insert(todo)
                         todo.course = course
@@ -58,28 +71,57 @@ struct CourseView: View {
         .navigationTitle(course.name)
     }
 
+    private var isSchool: Bool { course.semester?.mode == .school }
+    /// An der Uni nur, solange noch welche aus der Schul-Ansicht da sind.
+    private var showsHomework: Bool { isSchool || !course.homework.isEmpty }
+
+    /// In der Schule kommen übers Jahr viele zusammen, Vergangenes steht deshalb zugeklappt darunter.
+    private var pastExams: [Exam] {
+        isSchool ? course.sortedExams.filter { $0.date < Calendar.semester.startOfDay(for: today) }.reversed() : []
+    }
+
+    private var shownExams: [Exam] {
+        isSchool ? course.sortedExams.filter { $0.date >= Calendar.semester.startOfDay(for: today) } : course.sortedExams
+    }
+
     private func header(_ summary: ProgressSummary) -> some View {
         HStack(spacing: 16) {
-            PercentRing(summary: summary, color: course.color, size: 56)
+            if isSchool, summary.total == 0 {
+                Circle().fill(course.color).frame(width: 20, height: 20)
+            } else {
+                PercentRing(summary: summary, color: course.color, size: 56)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(course.name)
                     .font(.title.bold())
                 HStack(spacing: 6) {
-                    Text("\(summary.done) von \(summary.total) erledigt")
+                    if !isSchool || summary.total > 0 {
+                        Text("\(summary.done) von \(summary.total) erledigt")
+                        if summary.open > 0 { Text("·") }
+                    }
                     if summary.open > 0 {
-                        Text("·")
                         Text("\(summary.open) offen").foregroundStyle(.red)
                     }
                     if course.ects > 0 {
                         Text("·")
                         Text("\(course.ects) ECTS")
                     }
+                    if isSchool, !course.lessonWeekdays.isEmpty {
+                        if summary.total > 0 || summary.open > 0 { Text("·") }
+                        Text("Unterricht " + DayFormat.weekdays(course.lessonWeekdays))
+                    }
                 }
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            Button { presentSheet(.newChannel(course)) } label: {
-                Label("Kanal", systemImage: "plus")
+            if isSchool, let semester = course.semester {
+                Button { presentSheet(.newExam(semester, course)) } label: {
+                    Label("Prüfung", systemImage: "plus")
+                }
+            } else {
+                Button { presentSheet(.newChannel(course)) } label: {
+                    Label("Kanal", systemImage: "plus")
+                }
             }
             Button { presentSheet(.editCourse(course)) } label: {
                 Label("Bearbeiten", systemImage: "pencil")
@@ -265,7 +307,7 @@ private struct CourseExamBanner: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Label("Klausur", systemImage: "graduationcap.fill")
+            Label(exam.kind.name, systemImage: exam.kind.systemImage)
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.exam)
             Text(DayFormat.long(exam.date))

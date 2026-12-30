@@ -95,7 +95,7 @@ struct WeekdayPlanTable: View {
         Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 7) {
             GridRow {
                 Text("Lerntag")
-                Text("Lernzeit").help("So viel verteilt der Aufholplan auf den Tag, und dann steht es im Kalender")
+                Text("Lernzeit").help("So viel verteilt der \(semester.mode.catchUp) auf den Tag, und dann steht es im Kalender")
                 Text("Dauer")
             }
             .font(.callout)
@@ -145,10 +145,10 @@ struct DayStudySettings: View {
                 TimeRangeFields(time: Binding(get: { time }, set: { set($0) }))
                     .disabled(sync.style == .allDay)
             }
-            row("Aufholplan", isOwn: plan.hasOwnChoice(on: day), reset: { semester.updateCatchUp { $0.setLearns(nil, on: day) } }) {
+            row(semester.mode.catchUp, isOwn: plan.hasOwnChoice(on: day), reset: { semester.updateCatchUp { $0.setLearns(nil, on: day) } }) {
                 Toggle("Diesen Tag füllen", isOn: Binding(get: { plan.learns(on: day) }, set: { isOn in semester.updateCatchUp { $0.setLearns(isOn, on: day) } }))
                     .toggleStyle(.checkbox)
-                    .help("Der Aufholplan füllt die Lernzeit des Tags. Selbst Geplantes zählt mit.")
+                    .help("Der \(semester.mode.catchUp) füllt die Lernzeit des Tags. Selbst Geplantes zählt mit.")
             }
             Toggle("Diesen Tag im Kalender zeigen", isOn: Binding(get: { !sync.isOff(day) }, set: { isOn in semester.updateCalendarSync { $0.setOff(!isOn, on: day) } }))
                 .toggleStyle(.checkbox)
@@ -180,7 +180,7 @@ struct DayStudySettings: View {
         let conflicts = CalendarSync.shared.events(on: day).filter { $0.isBusy && CalendarPlanner.overlaps($0.interval, time.interval(on: day)) }
         if plan.isActive, semester.differs(from: preview(plan)) {
             HStack(spacing: 8) {
-                Text("Der Aufholplan ist noch auf dem alten Stand.").foregroundStyle(.secondary)
+                Text("Der \(semester.mode.catchUp) ist noch auf dem alten Stand.").foregroundStyle(.secondary)
                 Button("Neu verteilen") { withAnimation(.snappy) { semester.applyCatchUp(preview(plan), today: today, in: context) } }
                     .controlSize(.small)
             }
@@ -282,8 +282,8 @@ struct CalendarSyncForm: View {
                     ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\(DayFormat.duration(minutes: $0)) vorher").tag(Int?.some($0)) }
                 }
                 .disabled(settings.style == .allDay)
-                Toggle("Klausuren eintragen", isOn: binding(\.includesExams))
-                Toggle("Offene Fristen eintragen", isOn: binding(\.includesDeadlines))
+                Toggle("\(semester.mode.exams) eintragen", isOn: binding(\.includesExams))
+                Toggle(semester.showsHomework ? "Offene Hausaufgaben und Fristen eintragen" : "Offene Fristen eintragen", isOn: binding(\.includesDeadlines))
             } footer: {
                 Text(styleNote(settings.style))
             }
@@ -334,7 +334,7 @@ struct CalendarSyncForm: View {
                     .foregroundStyle(.orange)
             }
             if semester.calendarEntries(today: today).isEmpty {
-                Text("Ab heute ist noch nichts vorgenommen. Sobald der Aufholplan eingetragen ist oder du dir an einem Tag etwas vornimmst, erscheint es im Kalender.")
+                Text("Ab heute ist noch nichts vorgenommen. Sobald der \(semester.mode.catchUp) eingetragen ist oder du dir an einem Tag etwas vornimmst, erscheint es im Kalender.")
                     .foregroundStyle(.secondary)
             }
         }

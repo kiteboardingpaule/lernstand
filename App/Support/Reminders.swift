@@ -3,7 +3,7 @@ import SemesterCore
 import SwiftData
 import UserNotifications
 
-/// Erinnert 2 Tage und 1 Tag vor Fristen, die noch nicht abgehakt sind.
+/// Erinnert 2 Tage und 1 Tag vor Fristen und am Vortag an Hausaufgaben, die noch nicht abgehakt sind.
 @MainActor
 enum ReminderScheduler {
     static let identifierPrefix = "deadline-"
@@ -34,7 +34,11 @@ enum ReminderScheduler {
         guard AppSettings.remindersEnabled else { return }
 
         let calendar = Calendar.semester
-        for reminder in ReminderPlanner.reminders(for: deadlines(in: context), now: .now, at: AppSettings.reminderTime) {
+        let time = AppSettings.reminderTime
+        let reminders = ReminderPlanner.reminders(for: deadlines(in: context), now: .now, at: time)
+            + ReminderPlanner.homeworkReminders(for: homework(in: context), now: .now, at: time)
+        // macOS hält nur 64 ausstehende Mitteilungen.
+        for reminder in reminders.sorted(by: { $0.fireDate < $1.fireDate }).prefix(60) {
             let content = UNMutableNotificationContent()
             content.title = reminder.title
             content.body = reminder.body
@@ -43,6 +47,12 @@ enum ReminderScheduler {
             let request = UNNotificationRequest(identifier: identifierPrefix + reminder.id, content: content,
                                                 trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
             try? await center.add(request)
+        }
+    }
+
+    private static func homework(in context: ModelContext) -> [HomeworkInfo] {
+        context.liveSemesters().flatMap(\.openHomework).compactMap { todo in
+            todo.dueDate.map { HomeworkInfo(subject: todo.course?.displayShortName, text: todo.text, due: $0) }
         }
     }
 

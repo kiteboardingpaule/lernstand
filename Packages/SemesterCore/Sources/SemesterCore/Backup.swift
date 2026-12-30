@@ -25,6 +25,10 @@ public struct SemesterDTO: Codable, Sendable {
     public var end: Date
     public var breaks: [DayRange]?
     public var isActive: Bool?
+    /// „uni“ oder „schule“; fehlt es, gilt „uni“.
+    public var mode: String?
+    /// „noten“ oder „punkte“; fehlt es, Noten.
+    public var gradeScale: String?
     public var subjects: [SubjectDTO]
     public var generalTodos: [TodoDTO]?
     public var generalNotes: String?
@@ -34,7 +38,7 @@ public struct SemesterDTO: Codable, Sendable {
     public var catchUp: CatchUpSettings?
     public var calendarSync: CalendarSyncSettings?
 
-    public init(name: String, start: Date, end: Date, breaks: [DayRange]? = nil, isActive: Bool? = nil,
+    public init(name: String, start: Date, end: Date, breaks: [DayRange]? = nil, isActive: Bool? = nil, mode: String? = nil,
                 subjects: [SubjectDTO] = [], generalTodos: [TodoDTO]? = nil, generalNotes: String? = nil,
                 exams: [ExamDTO]? = nil, plan: [PlanDTO]? = nil, catchUp: CatchUpSettings? = nil,
                 calendarSync: CalendarSyncSettings? = nil) {
@@ -43,6 +47,7 @@ public struct SemesterDTO: Codable, Sendable {
         self.end = end
         self.breaks = breaks
         self.isActive = isActive
+        self.mode = mode
         self.subjects = subjects
         self.generalTodos = generalTodos
         self.generalNotes = generalNotes
@@ -62,6 +67,8 @@ public struct PlanDTO: Codable, Sendable, Equatable {
     public var channel: String?
     public var index: Int?
     public var todo: String?
+    /// Nur Hausaufgaben: Fälligkeit, weil derselbe Text („Vokabeln“) oft vorkommt.
+    public var due: Date?
     public var text: String?
     public var done: Bool?
     /// Liegen geblieben und übernommen oder verworfen.
@@ -94,6 +101,10 @@ public struct ExamDTO: Codable, Sendable {
     /// Termin steht noch nicht sicher fest („voraussichtlich“).
     public var tentative: Bool?
     public var note: String?
+    /// „klausur“, „schulaufgabe“, „kurzarbeit“, „stegreifaufgabe“, „test“, „referat“ oder „muendlich“; fehlt es, eine Klausur.
+    public var kind: String?
+    /// Nur Setup: Themengebiete, die beim Import angelegt werden. Im Backup stehen sie als Nodes mit `exam`.
+    public var topics: [String]?
 
     public init(name: String, course: String? = nil, date: Date, tentative: Bool? = nil, note: String? = nil) {
         self.name = name
@@ -104,12 +115,38 @@ public struct ExamDTO: Codable, Sendable {
     }
 }
 
+/// Eine Note. `kind` wie bei Prüfungen, dazu „mitarbeit“ für die mündliche Note aus dem Unterricht.
+public struct GradeDTO: Codable, Sendable {
+    public var value: Double
+    /// Wert in Punkten (0 bis 15) statt als Note.
+    public var points: Bool?
+    public var kind: String?
+    public var title: String?
+    public var date: Date
+    /// Stelle der Prüfung in `exams` des Semesters, ab 0.
+    public var exam: Int?
+
+    public init(value: Double, points: Bool? = nil, kind: String? = nil, title: String? = nil, date: Date, exam: Int? = nil) {
+        self.value = value
+        self.points = points
+        self.kind = kind
+        self.title = title
+        self.date = date
+        self.exam = exam
+    }
+}
+
 public struct SubjectDTO: Codable, Sendable {
     public var name: String
     public var shortName: String?
     /// Hex, z. B. „#3B82F6“.
     public var color: String?
     public var ects: Int?
+    /// Tage mit Unterricht: 1 = Montag … 7 = Sonntag.
+    public var lessons: [Int]?
+    public var grades: [GradeDTO]?
+    /// Fehlt sie, zählt es halb und halb.
+    public var gradeWeighting: GradeWeighting?
     public var channels: [ChannelDTO]?
     public var todos: [TodoDTO]?
     public var notes: String?
@@ -147,6 +184,8 @@ public struct ChannelDTO: Codable, Sendable {
     public var extraDates: [Date]?
     public var shiftOnCancel: Bool?
     public var isCollapsed: Bool?
+    /// Liste der Themengebiete.
+    public var topicList: Bool?
     /// Ausgeblendet: zählt nirgends mit.
     public var hidden: Bool?
     /// Nur „Ohne Termin“: so viele Nodes werden je Sonntag freigeschaltet.
@@ -227,6 +266,8 @@ public struct NodeDTO: Codable, Sendable {
     /// Tag des Abhakens (für Tagesplan und Verlauf), dazu die Uhrzeit.
     public var doneAt: Date?
     public var doneTime: TimeOfDay?
+    /// Themengebiet: Stelle der Prüfung in `exams` des Semesters, ab 0.
+    public var exam: Int?
 
     public init(_ state: NodeState) {
         index = state.index
@@ -251,6 +292,9 @@ public struct TodoDTO: Codable, Sendable {
     /// Tag des Abhakens, dazu die Uhrzeit.
     public var doneAt: Date?
     public var doneTime: TimeOfDay?
+    /// Hausaufgabe statt Todo.
+    public var homework: Bool?
+    public var due: Date?
 
     public init(text: String, isDone: Bool? = nil, doneAt: Date? = nil) {
         self.text = text
@@ -266,7 +310,7 @@ public enum BackupError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .wrongFormat: "Die Datei ist kein Semester-Progress-Backup."
+        case .wrongFormat: "Die Datei ist keine Sicherung oder Setup-Datei von Lernstand."
         case .unsupportedVersion(let version): "Die Datei hat Version \(version), diese App kann nur bis Version \(BackupFile.currentVersion) lesen."
         case .invalidDate(let text): "Ungültiges Datum: „\(text)“ (erwartet yyyy-MM-dd)."
         }

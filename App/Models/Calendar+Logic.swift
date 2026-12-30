@@ -24,6 +24,7 @@ extension Semester {
                 course.visibleChannels.flatMap(\.sortedNodes).filter { $0.isDeadline && $0.isOpen && ($0.date ?? .distantPast) >= today }
                     .compactMap { $0.calendarMark(in: course) }
             }
+            marks += openHomework.filter { ($0.dueDate ?? .distantPast) >= today }.compactMap(\.calendarMark)
         }
         return CalendarPlanner.entries(for: days, marks: marks, settings: settings)
     }
@@ -192,14 +193,22 @@ extension Semester {
 
 extension Exam {
     var calendarMark: CalendarMark {
-        CalendarMark(title: "Klausur: \(title)" + (isTentative ? " (voraussichtlich)" : ""), day: date, notes: note)
+        CalendarMark(title: "\(kind.name): \(title)" + (isTentative ? " (voraussichtlich)" : ""), day: date, notes: note)
     }
 }
 
 extension Node {
     /// Frist im Kalender; `nil` ohne Datum.
     func calendarMark(in course: Course) -> CalendarMark? {
-        date.map { CalendarMark(title: "Frist: \(course.displayShortName) \(title)", day: $0, time: time, notes: trimmedTopic ?? "") }
+        date.map { CalendarMark(title: "Frist: \(course.displayShortName) \(title)", day: $0, time: time, notes: topicDetail ?? "") }
+    }
+}
+
+extension TodoItem {
+    /// Hausaufgabe im Kalender an dem Tag, zu dem sie fertig sein soll; `nil` ohne Termin.
+    var calendarMark: CalendarMark? {
+        guard isHomework else { return nil }
+        return dueDate.map { CalendarMark(title: "Hausaufgabe: " + [course?.displayShortName, text].compactMap { $0 }.joined(separator: " "), day: $0) }
     }
 }
 
@@ -276,6 +285,6 @@ extension PlanItem {
     var calendarKey: String { String(Int((createdAt.timeIntervalSinceReferenceDate * 1_000_000).rounded())) }
 
     var studyItem: StudyItem {
-        StudyItem(subject: course?.displayShortName, title: title, detail: node?.trimmedTopic, isDone: isLinkedDone, time: studyTime, key: calendarKey, share: share)
+        StudyItem(subject: course?.displayShortName, title: title, detail: node?.topicDetail, isDone: isLinkedDone, time: studyTime, key: calendarKey, share: share)
     }
 }

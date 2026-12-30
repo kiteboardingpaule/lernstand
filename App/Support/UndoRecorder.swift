@@ -42,7 +42,7 @@ final class UndoRecorder {
         undoManager?.removeAllActions(withTarget: self)
         known = [:]
         remember(Semester.self); remember(Course.self); remember(Channel.self); remember(Node.self)
-        remember(TodoItem.self); remember(Exam.self); remember(PlanItem.self)
+        remember(TodoItem.self); remember(Exam.self); remember(Grade.self); remember(PlanItem.self)
         observe(context)
     }
 
@@ -152,12 +152,12 @@ protocol UndoTracked: Removable {
 
 extension Semester: UndoTracked {
     static let undoFields = [UndoField(\Semester.removedAt), UndoField(\Semester.name), UndoField(\Semester.startDate), UndoField(\Semester.endDate),
-                             UndoField(\Semester.breaksData), UndoField(\Semester.isActive), UndoField(\Semester.catchUpData), UndoField(\Semester.calendarSyncData), UndoField(\Semester.generalNotes, isText: true)]
+                             UndoField(\Semester.breaksData), UndoField(\Semester.isActive), UndoField(\Semester.modeRaw), UndoField(\Semester.gradeScaleRaw), UndoField(\Semester.catchUpData), UndoField(\Semester.calendarSyncData), UndoField(\Semester.generalNotes, isText: true)]
 }
 
 extension Course: UndoTracked {
     static let undoFields = [UndoField(\Course.removedAt), UndoField(\Course.name), UndoField(\Course.shortName), UndoField(\Course.colorHex),
-                             UndoField(\Course.ects), UndoField(\Course.isHidden), UndoField(\Course.sortOrder), UndoField(\Course.notes, isText: true)]
+                             UndoField(\Course.ects), UndoField(\Course.isHidden), UndoField(\Course.sortOrder), UndoField(\Course.lessonWeekdays), UndoField(\Course.gradeWeightingData), UndoField(\Course.notes, isText: true)]
 }
 
 extension Channel: UndoTracked {
@@ -172,17 +172,24 @@ extension Channel: UndoTracked {
 extension Node: UndoTracked {
     static let undoFields = [UndoField(\Node.removedAt), UndoField(\Node.index), UndoField(\Node.date), UndoField(\Node.startMinutes),
                              UndoField(\Node.isDone), UndoField(\Node.doneAt), UndoField(\Node.isCancelled), UndoField(\Node.isSkipped), UndoField(\Node.dateOverridden),
+                             UndoField(\Node.exam), UndoField(\Node.channel),
                              UndoField(\Node.topic, isText: true), UndoField(\Node.note, isText: true)]
 }
 
 extension TodoItem: UndoTracked {
     static let undoFields = [UndoField(\TodoItem.removedAt), UndoField(\TodoItem.isDone), UndoField(\TodoItem.doneAt),
-                             UndoField(\TodoItem.sortOrder), UndoField(\TodoItem.text, isText: true)]
+                             UndoField(\TodoItem.sortOrder), UndoField(\TodoItem.isHomework), UndoField(\TodoItem.dueDate),
+                             UndoField(\TodoItem.course), UndoField(\TodoItem.semester), UndoField(\TodoItem.text, isText: true)]
 }
 
 extension Exam: UndoTracked {
     static let undoFields = [UndoField(\Exam.removedAt), UndoField(\Exam.title), UndoField(\Exam.date), UndoField(\Exam.isTentative),
-                             UndoField(\Exam.note), UndoField(\Exam.course)]
+                             UndoField(\Exam.note), UndoField(\Exam.course), UndoField(\Exam.kindRaw)]
+}
+
+extension Grade: UndoTracked {
+    static let undoFields = [UndoField(\Grade.removedAt), UndoField(\Grade.value), UndoField(\Grade.isPoints), UndoField(\Grade.kindRaw),
+                             UndoField(\Grade.title), UndoField(\Grade.date), UndoField(\Grade.course), UndoField(\Grade.exam)]
 }
 
 extension PlanItem: UndoTracked {

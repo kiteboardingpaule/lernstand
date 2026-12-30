@@ -11,17 +11,19 @@ public struct PatchFile: Codable, Sendable {
     public var courses: [SubjectDTO]?
     public var channels: [ChannelPatch]
     public var exams: [ExamPatch]?
+    public var homework: [HomeworkPatch]?
 
     public static let formatName = "semester-progress-patch"
     public static let currentVersion = 1
 
-    public init(semester: String? = nil, courses: [SubjectDTO]? = nil, channels: [ChannelPatch] = [], exams: [ExamPatch]? = nil) {
+    public init(semester: String? = nil, courses: [SubjectDTO]? = nil, channels: [ChannelPatch] = [], exams: [ExamPatch]? = nil, homework: [HomeworkPatch]? = nil) {
         self.format = Self.formatName
         self.version = Self.currentVersion
         self.semester = semester
         self.courses = courses
         self.channels = channels
         self.exams = exams
+        self.homework = homework
     }
 
     public init(from decoder: Decoder) throws {
@@ -32,6 +34,22 @@ public struct PatchFile: Codable, Sendable {
         courses = try container.decodeIfPresent([SubjectDTO].self, forKey: .courses)
         channels = try container.decodeIfPresent([ChannelPatch].self, forKey: .channels) ?? []
         exams = try container.decodeIfPresent([ExamPatch].self, forKey: .exams)
+        homework = try container.decodeIfPresent([HomeworkPatch].self, forKey: .homework)
+    }
+}
+
+/// Hausaufgabe aus einer Ergänzung.
+public struct HomeworkPatch: Codable, Sendable {
+    /// Name oder Kurzname; fehlt er, ohne Fach.
+    public var course: String?
+    public var text: String
+    /// „2027-02-15“; fehlt es, gilt die nächste Stunde des Fachs.
+    public var due: String?
+
+    public init(course: String? = nil, text: String, due: String? = nil) {
+        self.course = course
+        self.text = text
+        self.due = due
     }
 }
 
@@ -43,13 +61,18 @@ public struct ExamPatch: Codable, Sendable {
     public var date: String
     public var tentative: Bool?
     public var note: String?
+    /// Wie in `ExamDTO`.
+    public var kind: String?
+    public var topics: [String]?
 
-    public init(course: String? = nil, name: String? = nil, date: String, tentative: Bool? = nil, note: String? = nil) {
+    public init(course: String? = nil, name: String? = nil, date: String, tentative: Bool? = nil, note: String? = nil, kind: String? = nil, topics: [String]? = nil) {
         self.course = course
         self.name = name
         self.date = date
         self.tentative = tentative
         self.note = note
+        self.kind = kind
+        self.topics = topics
     }
 
     public var day: Date? { BackupCodec.day(from: date) }

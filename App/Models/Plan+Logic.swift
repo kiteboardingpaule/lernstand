@@ -95,6 +95,9 @@ extension PlanItem {
 
     /// Kurzer Hinweis rechts: „Frist morgen“, „Rückstand“, „heute“ …
     func hint(today: Date) -> (text: String, isUrgent: Bool)? {
+        if let todo, todo.isHomework, !todo.isDone, let due = todo.dueDate {
+            return (todo.isOverdue(today: today) ? "zu spät" : "für " + DayFormat.relative(due, today: today), todo.isUrgent(today: today))
+        }
         guard let node, node.isOpen else { return nil }
         let status = node.status(today: today)
         if node.isDeadline, let date = node.date {
@@ -269,9 +272,18 @@ extension Semester {
             items.filter { !plannedNodes.contains($0.node.persistentModelID) }.map { .node($0.course, $0.node) }
         }
 
+        // Themengebiete der nächsten Prüfungen, danach die ohne Prüfung. Was schon vorbei ist, drängt nicht mehr.
+        let start = Calendar.semester.startOfDay(for: today)
+        let topics: [(course: Course, node: Node)] = visibleCourses.flatMap { course in
+            course.visibleChannels.filter(\.isTopicList).flatMap(\.sortedNodes)
+                .filter { $0.isOpen && ($0.liveExam?.date ?? .distantFuture) >= start }
+                .map { (course: course, node: $0) }
+        }
+        .sorted { ($0.node.liveExam?.date ?? .distantFuture) < ($1.node.liveExam?.date ?? .distantFuture) }
+
         // Je Kanal ohne Termin das nächste Offene (das nächste Video, Kapitel …).
         let next: [(course: Course, node: Node)] = visibleCourses.flatMap { course in
-            course.visibleChannels.filter { $0.kind == .unscheduled }.compactMap { channel in
+            course.visibleChannels.filter { $0.kind == .unscheduled && !$0.isTopicList }.compactMap { channel in
                 channel.sortedNodes
                     .first { $0.isOpen && $0.status(today: today) == .unscheduled }
                     .map { (course: course, node: $0) }
@@ -279,10 +291,12 @@ extension Semester {
         }
 
         let todos = (visibleCourses.flatMap(\.sortedTodos) + sortedGeneralTodos)
-            .filter { !$0.isDone && !plannedTodos.contains($0.persistentModelID) }
+            .filter { !$0.isDone && !$0.isHomework && !plannedTodos.contains($0.persistentModelID) }
             .map(PlanCandidate.todo)
+        let homework = openHomework.filter { !plannedTodos.contains($0.persistentModelID) }.map(PlanCandidate.todo)
 
         let groups = [
+            PlanSuggestionGroup(title: "Hausaufgaben", systemImage: "book", candidates: homework),
             PlanSuggestionGroup(title: "Fristen", systemImage: "flag", candidates: nodes(openDeadlines(today: today))),
             PlanSuggestionGroup(title: "Rückstand", systemImage: "tray.full",
                                 candidates: nodes(entries(today: today) { node, status in !node.isDeadline && status == .overdue })),
@@ -290,6 +304,7 @@ extension Semester {
                                 candidates: nodes(entries(today: today) { node, status in !node.isDeadline && status == .today })),
             PlanSuggestionGroup(title: "Freigeschaltet", systemImage: "lock.open",
                                 candidates: nodes(entries(today: today) { node, status in !node.isDeadline && status == .available })),
+            PlanSuggestionGroup(title: "Themengebiete", systemImage: "text.book.closed", candidates: nodes(topics)),
             PlanSuggestionGroup(title: "Als Nächstes (ohne Termin)", systemImage: "arrow.right.circle", candidates: nodes(next)),
             PlanSuggestionGroup(title: "Todos", systemImage: "checklist", candidates: todos),
         ]
@@ -309,6 +324,9 @@ struct DayStats: Equatable {
     var appointments = 0
     var deadlines = 0
     var openDeadlines = 0
+    /// Fällig an dem Tag, auch schon erledigte.
+    var homework = 0
+    var openHomework = 0
     var exams = 0
 }
 
@@ -408,6 +426,11 @@ extension Semester {
         }
         for todo in sortedGeneralTodos where todo.isDone {
             if let day = key(todo.doneAt) { result[day, default: DayStats()].checkedOff += 1 }
+        }
+        for todo in allHomework {
+            guard let day = key(todo.dueDate) else { continue }
+            result[day, default: DayStats()].homework += 1
+            if !todo.isDone { result[day, default: DayStats()].openHomework += 1 }
         }
         for item in allPlanItems {
             guard let day = key(item.day) else { continue }

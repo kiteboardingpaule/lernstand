@@ -12,13 +12,16 @@ enum PatchApplier {
         /// Kanäle, deren Anzahl sich geändert hat.
         var counts = 0
         var exams = 0
+        var homework = 0
+        var exam = (one: "Klausur", many: "Klausuren")
         /// „Fach · Kanal“ oder Klausuren, die nicht zugeordnet werden konnten.
         var missing: [String] = []
 
         var summary: String {
             let done = [(courses, "neues Fach", "neue Fächer"), (topics, "Thema", "Themen"),
                         (releases, "Freigabe-Rhythmus", "Freigabe-Rhythmen"), (cancellations, "Ausfall", "Ausfälle"),
-                        (counts, "geänderte Anzahl", "geänderte Anzahlen"), (exams, "Klausur", "Klausuren")]
+                        (counts, "geänderte Anzahl", "geänderte Anzahlen"), (exams, exam.one, exam.many),
+                        (homework, "Hausaufgabe", "Hausaufgaben")]
                 .filter { $0.0 > 0 }
                 .map { counted($0.0, $0.1, $0.2) }
             var parts = [done.isEmpty ? "Nichts Neues übernommen." : "Übernommen: " + done.joined(separator: ", ") + "."]
@@ -36,8 +39,10 @@ enum PatchApplier {
             result.missing = (patch.courses ?? []).map(\.name)
                 + patch.channels.map { "\($0.course) · \($0.channel)" }
                 + (patch.exams ?? []).map { "Klausur \($0.course ?? $0.name ?? $0.date)" }
+                + (patch.homework ?? []).map { "Hausaufgabe „\($0.text)“" }
             return result
         }
+        result.exam = (semester.mode.exam, semester.mode.exams)
 
         // Neue Fächer zuerst, damit Kanäle und Klausuren derselben Datei sie schon finden.
         for subject in patch.courses ?? [] {
@@ -79,6 +84,9 @@ enum PatchApplier {
         for entry in patch.exams ?? [] {
             applyExam(entry, to: semester, result: &result, in: context)
         }
+        for entry in patch.homework ?? [] {
+            applyHomework(entry, to: semester, result: &result, in: context)
+        }
         return result
     }
 
@@ -97,7 +105,8 @@ enum PatchApplier {
 
     /// Neue Klausur anlegen; gibt es am selben Tag schon eine zum selben Fach (oder Namen), bleibt alles.
     private static func applyExam(_ entry: ExamPatch, to semester: Semester, result: inout Result, in context: ModelContext) {
-        let label = "Klausur \(entry.course ?? entry.name ?? entry.date)"
+        let kind = entry.kind.flatMap { ExamKind(named: $0) } ?? .exam
+        let label = "\(kind.name) \(entry.course ?? entry.name ?? entry.date)"
         guard let day = entry.day else {
             result.missing.append(label + " (Datum „\(entry.date)“)")
             return
@@ -116,10 +125,33 @@ enum PatchApplier {
             Calendar.semester.isDate(exam.date, inSameDayAs: day) && (course.map { exam.liveCourse === $0 } ?? matches(exam.title, title))
         }
         guard !exists else { return }
-        let exam = semester.addExam(title: title, date: day, course: course, in: context)
+        let exam = semester.addExam(title: title, date: day, course: course, kind: kind, in: context)
+        result.topics += course?.addTopics((entry.topics ?? []).joined(separator: "\n"), exam: exam, in: context).count ?? 0
         exam.isTentative = entry.tentative ?? false
         exam.note = entry.note ?? ""
         result.exams += 1
+    }
+
+    /// Neue Hausaufgabe; steht sie zum selben Tag schon da, bleibt alles.
+    private static func applyHomework(_ entry: HomeworkPatch, to semester: Semester, result: inout Result, in context: ModelContext) {
+        let label = "Hausaufgabe „\(entry.text)“"
+        let day = entry.due.flatMap { BackupCodec.day(from: $0) }
+        if let due = entry.due, day == nil {
+            result.missing.append(label + " (Datum „\(due)“)")
+            return
+        }
+        var course: Course?
+        if let name = entry.course {
+            guard let found = semester.sortedCourses.first(where: { matches($0.name, name) || matches($0.shortName, name) }) else {
+                result.missing.append(label + " (\(name))")
+                return
+            }
+            course = found
+        }
+        let due = day ?? semester.suggestedDueDate(for: course, today: .now)
+        let exists = (course?.homework ?? semester.sortedGeneralTodos.filter(\.isHomework)).contains { matches($0.text, entry.text) && $0.dueDate == due }
+        guard !exists, semester.addHomework(entry.text, course: course, due: due, in: context) != nil else { return }
+        result.homework += 1
     }
 
     /// Neue Ausfälle eintragen (Nummern rücken nach oder der Node wird markiert) und die Anzahl setzen.

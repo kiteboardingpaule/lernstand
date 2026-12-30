@@ -6,34 +6,44 @@ import SwiftData
 enum BackupMapper {
     static func export(_ semesters: [Semester]) -> BackupFile {
         BackupFile(semesters: semesters.map { semester in
-            SemesterDTO(
+            var result = SemesterDTO(
                 name: semester.name,
                 start: semester.startDate,
                 end: semester.endDate,
                 breaks: semester.breaks,
                 isActive: semester.isActive,
-                subjects: semester.sortedCourses.map(export),
+                mode: semester.modeRaw == StudyMode.university.rawValue ? nil : semester.modeRaw,
+                subjects: semester.sortedCourses.map { export($0, exams: examPositions(semester)) },
                 generalTodos: semester.sortedGeneralTodos.map(export),
                 generalNotes: semester.generalNotes.isEmpty ? nil : semester.generalNotes,
                 exams: semester.allExams.isEmpty ? nil : semester.allExams.map { exam in
-                    ExamDTO(name: exam.title, course: exam.liveCourse?.name, date: exam.date,
-                            tentative: exam.isTentative ? true : nil, note: exam.note.isEmpty ? nil : exam.note)
+                    var dto = ExamDTO(name: exam.title, course: exam.liveCourse?.name, date: exam.date,
+                                      tentative: exam.isTentative ? true : nil, note: exam.note.isEmpty ? nil : exam.note)
+                    dto.kind = exam.kindRaw == ExamKind.exam.rawValue ? nil : exam.kindRaw
+                    return dto
                 },
                 plan: exportPlan(semester),
                 catchUp: semester.catchUpData.isEmpty ? nil : semester.catchUp,
                 calendarSync: semester.calendarSyncData.isEmpty ? nil : semester.calendarSync
             )
+            result.gradeScale = semester.gradeScaleRaw == GradeScale.marks.rawValue ? nil : semester.gradeScaleRaw
+            return result
         })
     }
 
-    private static func export(_ course: Course) -> SubjectDTO {
-        SubjectDTO(
+    /// Stelle jeder Prüfung in der Liste, für die Verweise der Themengebiete.
+    private static func examPositions(_ semester: Semester) -> [PersistentIdentifier: Int] {
+        Dictionary(uniqueKeysWithValues: semester.allExams.enumerated().map { ($1.persistentModelID, $0) })
+    }
+
+    private static func export(_ course: Course, exams: [PersistentIdentifier: Int]) -> SubjectDTO {
+        var subject = SubjectDTO(
             name: course.name,
             shortName: course.shortName.isEmpty ? nil : course.shortName,
             color: course.colorHex,
             ects: course.ects > 0 ? course.ects : nil,
             channels: course.sortedChannels.map { channel in
-                ChannelDTO(
+                var result = ChannelDTO(
                     name: channel.name,
                     kind: channel.kind,
                     rules: channel.rules.isEmpty ? nil : channel.rules,
@@ -52,20 +62,43 @@ enum BackupMapper {
                         dto.doneAt = node.isDone ? node.doneAt : nil
                         dto.doneTime = dto.doneAt.map(time)
                         dto.isSkipped = node.isSkipped ? true : nil
+                        dto.exam = node.liveExam.flatMap { exams[$0.persistentModelID] }
                         return dto
                     }
                 )
+                result.topicList = channel.isTopicList ? true : nil
+                return result
             },
             todos: course.sortedTodos.map(export),
             notes: course.notes.isEmpty ? nil : course.notes,
             hidden: course.isHidden ? true : nil
         )
+        subject.lessons = course.lessonWeekdays.isEmpty ? nil : course.lessonWeekdays
+        let grades = course.sortedGrades
+        subject.grades = grades.isEmpty ? nil : grades.map { grade in
+            GradeDTO(value: grade.value, points: grade.isPoints ? true : nil, kind: grade.kindRaw, title: grade.title.isEmpty ? nil : grade.title,
+                     date: grade.date, exam: grade.liveExam.flatMap { exams[$0.persistentModelID] })
+        }
+        subject.gradeWeighting = course.gradeWeightingData.isEmpty ? nil : course.gradeWeighting
+        return subject
     }
 
     private static func export(_ todo: TodoItem) -> TodoDTO {
         var dto = TodoDTO(text: todo.text, isDone: todo.isDone ? true : nil, doneAt: todo.isDone ? todo.doneAt : nil)
         dto.doneTime = dto.doneAt.map(time)
+        dto.homework = todo.isHomework ? true : nil
+        dto.due = todo.dueDate
         return dto
+    }
+
+    private static func insert(_ dto: TodoDTO, sortOrder: Int, into context: ModelContext) -> TodoItem {
+        let todo = TodoItem(text: dto.text, sortOrder: sortOrder)
+        todo.isDone = dto.isDone ?? false
+        todo.doneAt = todo.isDone ? moment(dto.doneAt, dto.doneTime) : nil
+        todo.isHomework = dto.homework ?? false
+        todo.dueDate = dto.due
+        context.insert(todo)
+        return todo
     }
 
     private static func time(of date: Date) -> TimeOfDay {
@@ -94,6 +127,7 @@ enum BackupMapper {
             } else if let todo = item.todo {
                 dto.course = todo.course?.name
                 dto.todo = todo.text
+                dto.due = todo.dueDate
             } else {
                 dto.text = item.text
                 dto.done = item.isDone ? true : nil
@@ -114,7 +148,8 @@ enum BackupMapper {
                 node = course?.sortedChannels.first { $0.name == channelName }?.sortedNodes.first { $0.index == index }
                 guard node != nil else { continue }
             } else if let text = dto.todo {
-                todo = (dto.course == nil ? semester.sortedGeneralTodos : course?.sortedTodos ?? []).first { $0.text == text }
+                let sameText = (dto.course == nil ? semester.sortedGeneralTodos : course?.sortedTodos ?? []).filter { $0.text == text }
+                todo = sameText.first { $0.dueDate == dto.due } ?? sameText.first
                 guard todo != nil else { continue }
             } else if (dto.text ?? "").isEmpty {
                 continue
@@ -157,6 +192,8 @@ enum BackupMapper {
     private static func insert(_ dto: SemesterDTO, into context: ModelContext) -> Semester {
         let semester = Semester(name: dto.name, startDate: dto.start, endDate: dto.end, breaks: dto.breaks ?? [])
         semester.isActive = dto.isActive ?? false
+        if let mode = dto.mode { semester.modeRaw = mode }
+        if let scale = dto.gradeScale { semester.gradeScaleRaw = scale }
         semester.generalNotes = dto.generalNotes ?? ""
         if let catchUp = dto.catchUp { semester.catchUp = catchUp }
         if let calendarSync = dto.calendarSync { semester.calendarSync = calendarSync }
@@ -167,18 +204,33 @@ enum BackupMapper {
         }
 
         for (todoIndex, todoDTO) in (dto.generalTodos ?? []).enumerated() {
-            let todo = TodoItem(text: todoDTO.text, sortOrder: todoIndex)
-            todo.isDone = todoDTO.isDone ?? false
-            todo.doneAt = todo.isDone ? moment(todoDTO.doneAt, todoDTO.doneTime) : nil
-            context.insert(todo)
-            todo.semester = semester
+            insert(todoDTO, sortOrder: todoIndex, into: context).semester = semester
         }
 
+        var exams: [Exam] = []
         for examDTO in dto.exams ?? [] {
             let course = examDTO.course.flatMap { name in semester.sortedCourses.first { $0.name == name } }
             let exam = semester.addExam(title: examDTO.name, date: examDTO.date, course: course, in: context)
             exam.isTentative = examDTO.tentative ?? false
             exam.note = examDTO.note ?? ""
+            // Unbekanntes aus einer neueren Version bleibt wörtlich stehen.
+            if let kind = examDTO.kind { exam.kindRaw = ExamKind(named: kind)?.rawValue ?? kind }
+            course?.addTopics((examDTO.topics ?? []).joined(separator: "\n"), exam: exam, in: context)
+            exams.append(exam)
+        }
+        for (course, subject) in zip(semester.sortedCourses, dto.subjects) {
+            for gradeDTO in subject.grades ?? [] {
+                let exam = gradeDTO.exam.flatMap { exams.indices.contains($0) ? exams[$0] : nil }
+                let grade = course.addGrade(gradeDTO.value, scale: gradeDTO.points == true ? .points : .marks, kind: .participation, date: gradeDTO.date,
+                                            title: gradeDTO.title ?? "", exam: exam, in: context)
+                if let kind = gradeDTO.kind { grade.kindRaw = ExamKind(named: kind)?.rawValue ?? kind }
+            }
+            for (channel, channelDTO) in zip(course.sortedChannels, subject.channels ?? []) {
+                let links = Dictionary((channelDTO.nodes ?? []).compactMap { node in node.exam.map { (node.index, $0) } }, uniquingKeysWith: { first, _ in first })
+                for node in channel.sortedNodes {
+                    if let position = links[node.index], exams.indices.contains(position) { node.exam = exams[position] }
+                }
+            }
         }
 
         importPlan(dto.plan ?? [], into: semester, context: context)
@@ -193,6 +245,8 @@ enum BackupMapper {
         let course = Course(name: subject.name, colorHex: colorHex, sortOrder: sortOrder)
         course.shortName = subject.shortName ?? ""
         course.ects = subject.ects ?? 0
+        if let weighting = subject.gradeWeighting { course.gradeWeighting = weighting }
+        course.lessonWeekdays = Set(subject.lessons ?? []).filter { (1...7).contains($0) }.sorted()
         course.notes = subject.notes ?? ""
         course.isHidden = subject.hidden ?? false
         context.insert(course)
@@ -209,6 +263,7 @@ enum BackupMapper {
             channel.extraDates = channelDTO.extraDates ?? []
             channel.shiftOnCancel = channelDTO.shiftOnCancel ?? AppSettings.defaultShiftOnCancel
             channel.isCollapsed = channelDTO.isCollapsed ?? false
+            channel.isTopicList = channelDTO.topicList == true && channelDTO.kind == .unscheduled
             channel.isHidden = channelDTO.hidden ?? false
             channel.releasePerWeek = channelDTO.releasePerWeek ?? 0
             channel.releaseStartWeek = channelDTO.releaseStartWeek ?? 1
@@ -228,11 +283,7 @@ enum BackupMapper {
         }
 
         for (todoIndex, todoDTO) in (subject.todos ?? []).enumerated() {
-            let todo = TodoItem(text: todoDTO.text, sortOrder: todoIndex)
-            todo.isDone = todoDTO.isDone ?? false
-            todo.doneAt = todo.isDone ? moment(todoDTO.doneAt, todoDTO.doneTime) : nil
-            context.insert(todo)
-            todo.course = course
+            insert(todoDTO, sortOrder: todoIndex, into: context).course = course
         }
         return course
     }

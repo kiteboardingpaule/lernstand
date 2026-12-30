@@ -114,11 +114,14 @@ extension Semester {
         }
     }
 
-    /// Klausur oder Frist auf einen anderen Tag; `nil`, wenn sie nicht mehr zu finden ist oder am selben Tag bleibt.
+    /// Klausur, Hausaufgabe oder Frist auf einen anderen Tag; `nil`, wenn sie nicht mehr zu finden ist oder am selben Tag bleibt.
     private func markMove(_ base: CalendarEntry, to day: Date, in context: ModelContext) -> (() -> Void)? {
         guard !Calendar.semester.isDate(base.start, inSameDayAs: day) else { return nil }
         if let exam = allExams.first(where: { $0.calendarMark.key() == base.key }) {
             return { exam.date = day }
+        }
+        if let todo = openHomework.first(where: { $0.calendarMark?.key() == base.key }) {
+            return { todo.dueDate = day }
         }
         for course in visibleCourses {
             for channel in course.visibleChannels where channel.kind == .deadlines {

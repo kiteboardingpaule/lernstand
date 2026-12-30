@@ -18,7 +18,7 @@ extension PlanCandidate {
         }
     }
 
-    var topic: String? { if case .node(_, let node) = self { node.trimmedTopic } else { nil } }
+    var topic: String? { if case .node(_, let node) = self { node.topicDetail } else { nil } }
 
     /// „Num VL 7“
     var fullName: String { [course?.displayShortName, name].compactMap { $0 }.joined(separator: " ") }
@@ -208,11 +208,11 @@ struct CatchUpOffer: View {
             let preview = semester.catchUpPreview(today: today, start: Semester.catchUpStart(today: today), settings: settings)
             if !preview.assignments.isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("Oder automatisch: Der Aufholplan verteilt \(counted(preview.assignments.count, "offene Sache", "offene Sachen")) bis zu den Klausuren.")
+                    Text("Oder automatisch: Der \(semester.mode.catchUp) verteilt \(counted(preview.assignments.count, "offene Sache", "offene Sachen")) bis zu den \(semester.mode.exams).")
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Aufholplan eintragen") { withAnimation(.snappy) { semester.applyCatchUp(preview, today: today, in: context) } }
-                        .help("Lässt sich auf der Seite Aufholplan wieder herausnehmen")
+                    Button("\(semester.mode.catchUp) eintragen") { withAnimation(.snappy) { semester.applyCatchUp(preview, today: today, in: context) } }
+                        .help("Lässt sich auf der Seite \(semester.mode.catchUp) wieder herausnehmen")
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -304,7 +304,7 @@ struct PlanItemEditor: View {
                     Text(item.title).font(.headline).lineLimit(2)
                 }
             }
-            if let topic = item.node?.trimmedTopic { Text(topic).foregroundStyle(.secondary).lineLimit(2) }
+            if let topic = item.node?.topicDetail { Text(topic).foregroundStyle(.secondary).lineLimit(2) }
             HStack(spacing: 8) {
                 Text(DayFormat.long(item.day))
                 if let time = item.studyTime {

@@ -27,7 +27,7 @@ enum Migration {
             ((try? context.fetch(FetchDescriptor<Item>())) ?? []).filter { $0.removedAt != nil }
         }
         // Von innen nach außen, damit nichts über eine Kaskade doppelt gelöscht wird.
-        let items = removed(PlanItem.self) + removed(Node.self) + removed(TodoItem.self) + removed(Exam.self)
+        let items = removed(PlanItem.self) + removed(Grade.self) + removed(Node.self) + removed(TodoItem.self) + removed(Exam.self)
             + removed(Channel.self) + removed(Course.self) + removed(Semester.self)
         for item in items { context.delete(item) }
         return !items.isEmpty

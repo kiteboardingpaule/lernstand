@@ -100,7 +100,7 @@ struct NodeView: View {
                 lines.append("Zählt ab \(DayFormat.short(start)) zum Rückstand")
             }
         }
-        if node.lostItsDate { lines.append("Im Semester ist kein Termin mehr frei") }
+        if node.lostItsDate { lines.append("Bis zum Ende ist kein Termin mehr frei") }
         if isOutOfOrder { lines.append("Außer der Reihe: liegt nicht zwischen den Nachbarterminen") }
         if node.isCancelled { lines.append("Ausgefallen") }
         if node.isSkipped { lines.append("Weggelassen: zählt nicht mit") }

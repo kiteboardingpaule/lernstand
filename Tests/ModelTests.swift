@@ -10,7 +10,7 @@ import Testing
     var context: ModelContext { container.mainContext }
 
     init() throws {
-        let schema = Schema([Semester.self, Course.self, Channel.self, Node.self, TodoItem.self, Exam.self, PlanItem.self])
+        let schema = AppSchema.current
         container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
     }
 

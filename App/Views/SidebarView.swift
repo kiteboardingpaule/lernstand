@@ -17,15 +17,27 @@ struct SidebarView: View {
             Label("Übersicht", systemImage: "square.grid.2x2")
                 .tag(SidebarItem.overview)
 
-            // Klausuren und Fristen ganz oben, vor allem anderen.
+            // Was einen Termin hat, ganz oben, vor allem anderen.
+            if semester.mode == .school { homeworkLabel }
+
             let nextExam = semester.upcomingExams(today: today).first
-            Label("Klausuren", systemImage: "graduationcap")
+            Label(semester.mode.exams, systemImage: "graduationcap")
                 .badge(nextExam.map { Text(DayFormat.relative($0.date, today: today)) })
                 .tag(SidebarItem.exams)
 
-            Label("Fristen", systemImage: "flag")
-                .badge(semester.openDeadlines(today: today).count)
-                .tag(SidebarItem.deadlines)
+            if semester.showsGrades {
+                Label("Noten", systemImage: "number.square")
+                    .badge(semester.overallAverage.map { Text(semester.gradeScale.formatAverage($0)) })
+                    .tag(SidebarItem.grades)
+            }
+
+            // Fristen in der Schule und Hausaufgaben an der Uni nur, solange es welche gibt.
+            if semester.showsDeadlines {
+                Label("Fristen", systemImage: "flag")
+                    .badge(semester.openDeadlines(today: today).count)
+                    .tag(SidebarItem.deadlines)
+            }
+            if semester.mode != .school, semester.showsHomework { homeworkLabel }
 
             let plan = semester.planProgress(on: today)
             Label("Tagesplan", systemImage: "list.bullet.clipboard")
@@ -35,7 +47,7 @@ struct SidebarView: View {
             Label("Kalender", systemImage: "calendar")
                 .tag(SidebarItem.calendar)
 
-            Label("Aufholplan", systemImage: "flag.checkered")
+            Label(semester.mode.catchUp, systemImage: "flag.checkered")
                 .tag(SidebarItem.catchUp)
 
             Label("Todos", systemImage: "checklist")
@@ -71,13 +83,23 @@ struct SidebarView: View {
                 withAnimation(.snappy) { course.remove() }
             }
         } message: { _ in
-            Text("Alle Kanäle, Häkchen und Todos des Fachs gehen verloren. Bis zum Beenden der App holt ⌘Z sie zurück.")
+            Text("Alle Kanäle, Häkchen, Todos, Hausaufgaben und Noten des Fachs gehen verloren. Bis zum Beenden der App holt ⌘Z sie zurück.")
         }
+    }
+
+    private var homeworkLabel: some View {
+        Label("Hausaufgaben", systemImage: "book")
+            .badge(semester.openHomework.count)
+            .tag(SidebarItem.homework)
     }
 
     @ViewBuilder
     private func courseMenu(_ course: Course) -> some View {
         Button("Bearbeiten …") { presentSheet(.editCourse(course)) }
+        if semester.mode == .school {
+            Button("Hausaufgabe eintragen …") { presentSheet(.newHomework(semester, course)) }
+            Button("Prüfung eintragen …") { presentSheet(.newExam(semester, course)) }
+        }
         Button("Kanal hinzufügen …") { presentSheet(.newChannel(course)) }
         Divider()
         if course.isHidden {

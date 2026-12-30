@@ -98,7 +98,7 @@ struct FocusView: View {
                 .lineLimit(3)
 
             if let node = item.node {
-                if let topic = node.trimmedTopic {
+                if let topic = node.topicDetail {
                     Text(topic)
                         .font(.title3)
                         .foregroundStyle(.secondary)
@@ -288,7 +288,7 @@ struct FocusView: View {
     private func kindLabel(_ item: FocusItem) -> String {
         switch item {
         case .appointment(_, let node): node.isDeadline ? "Frist des Tags" : "Termin des Tags"
-        case .plan(let plan): plan.node != nil ? "vorgenommen" : plan.todo != nil ? "Todo" : "eigene Aufgabe"
+        case .plan(let plan): plan.node != nil ? "vorgenommen" : plan.todo?.isHomework == true ? "Hausaufgabe" : plan.todo != nil ? "Todo" : "eigene Aufgabe"
         }
     }
 

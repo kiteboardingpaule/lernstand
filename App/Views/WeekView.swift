@@ -121,7 +121,7 @@ struct WeekView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(isPast(day) ? "Tag ansehen" : "Lernzeit und Aufholplan für diesen Tag. Hierher gezogen, kommt etwas ohne feste Uhrzeit in den Tagesplan.")
+                .help(isPast(day) ? "Tag ansehen" : "Lernzeit und \(semester.mode.catchUp) für diesen Tag. Hierher gezogen, kommt etwas ohne feste Uhrzeit in den Tagesplan.")
                 .popover(isPresented: Binding(get: { editedDay == day }, set: { if !$0, editedDay == day { editedDay = nil } }), arrowEdge: .bottom) {
                     DayPopover(semester: semester, day: day, openDay: openDay) { editedDay = nil }
                         .environment(\.today, today)
@@ -372,12 +372,17 @@ struct WeekItem: Identifiable {
             let isStudy = entry.key.hasPrefix("lernen/")
             let block = isStudy && item == nil ? semester.studyBlock(on: days[column], today: today) : nil
             let content: Content = if let item { .item(item) } else if let block { .studyBlock(block) } else { .other }
-            let color: Color = if let item { item.course?.color ?? .plan } else if isStudy { .plan } else { entry.title.hasPrefix("Klausur") ? .exam : .red }
+            let color: Color = if let item { item.course?.color ?? .plan } else if isStudy { .plan } else { Self.markColor(entry.title) }
             result.append(WeekItem(id: entry.key, title: entry.title, notes: entry.notes, slot: GridSlot(column: column, start: from, minutes: length),
                                    isAllDay: entry.isAllDay, color: color, source: CalendarSync.calendarName, content: content,
                                    isDone: item?.isLinkedDone ?? false, isFaded: offDates.contains(BackupCodec.dayString(days[column]))))
         }
         return result
+    }
+
+    private static func markColor(_ title: String) -> Color {
+        if ExamKind.allCases.contains(where: { title.hasPrefix($0.name + ":") }) { return .exam }
+        return title.hasPrefix("Hausaufgabe:") ? .homework : .red
     }
 
     private static func minutes(_ date: Date) -> Int {

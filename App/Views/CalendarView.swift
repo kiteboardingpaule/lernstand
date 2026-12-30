@@ -175,7 +175,7 @@ private struct MonthPanel: View {
                     }
                 }
             }
-            Legend()
+            Legend(showsHomework: semester.showsHomework, showsDeadlines: semester.showsDeadlines)
         }
     }
 
@@ -192,6 +192,8 @@ private struct DayCell: View {
     let isPast: Bool
     let isSelected: Bool
 
+    @Environment(\.studyMode) private var studyMode
+
     var body: some View {
         VStack(spacing: 3) {
             Text("\(Calendar.semester.component(.day, from: day))")
@@ -201,6 +203,7 @@ private struct DayCell: View {
             HStack(spacing: 3) {
                 if stats.exams > 0 { dot(Color.exam) }
                 if stats.openDeadlines > 0 { dot(.red) }
+                if stats.openHomework > 0 { dot(.homework) }
                 if stats.plan.total > 0 { dot(Color.plan) }
             }
             .frame(height: 6)
@@ -229,8 +232,9 @@ private struct DayCell: View {
         if stats.plan.total > 0 {
             lines.append(isPast ? "Plan: \(stats.plan.done) von \(stats.plan.total) erledigt" : "\(stats.plan.total) vorgenommen")
         }
-        if stats.exams > 0 { lines.append(counted(stats.exams, "Klausur", "Klausuren")) }
+        if stats.exams > 0 { lines.append(counted(stats.exams, studyMode.exam, studyMode.exams)) }
         if stats.deadlines > 0 { lines.append(counted(stats.deadlines, "Frist", "Fristen") + ", \(stats.openDeadlines) offen") }
+        if stats.homework > 0 { lines.append(counted(stats.homework, "Hausaufgabe", "Hausaufgaben") + ", \(stats.openHomework) offen") }
         if stats.appointments > 0 { lines.append(counted(stats.appointments, "Termin", "Termine")) }
         return lines.joined(separator: "\n")
     }
@@ -252,6 +256,11 @@ enum HeatScale {
 }
 
 private struct Legend: View {
+    let showsHomework: Bool
+    let showsDeadlines: Bool
+
+    @Environment(\.studyMode) private var studyMode
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
@@ -268,8 +277,9 @@ private struct Legend: View {
                 }
             }
             HStack(spacing: 12) {
-                legendDot(Color.exam, "Klausur")
-                legendDot(.red, "offene Frist")
+                legendDot(Color.exam, studyMode.exam)
+                if showsDeadlines { legendDot(.red, "offene Frist") }
+                if showsHomework { legendDot(.homework, "Hausaufgabe") }
                 legendDot(Color.plan, "vorgenommen")
             }
         }
@@ -395,8 +405,15 @@ struct DayDetailView: View {
             }
 
             if !exams.isEmpty {
-                Section("Klausuren") {
+                Section(semester.mode.exams) {
                     ForEach(exams) { ExamRow(exam: $0).selectionDisabled() }
+                }
+            }
+
+            let homework = semester.homework(on: day)
+            if !homework.isEmpty {
+                Section("Hausaufgaben für diesen Tag") {
+                    ForEach(homework) { HomeworkRow(todo: $0, showsDate: false).selectionDisabled() }
                 }
             }
 
@@ -409,20 +426,23 @@ struct DayDetailView: View {
                 Section("Aus deinem Kalender") { CalendarAccessHint().listRowSeparator(.hidden) }
             }
 
-            Section {
-                if appointments.isEmpty {
-                    Text("Keine Termine an diesem Tag.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(appointments, id: \.node.persistentModelID) { item in
-                    AppointmentRow(semester: semester, course: item.course, node: item.node, day: day, canPlan: !isPast)
-                        .selectionDisabled()
-                }
-            } header: {
-                Text("Termine")
-            } footer: {
-                if !appointments.isEmpty, !isPast {
-                    ListFootnote("Im Fokus kommen sie nach dem Vorgenommenen dran.")
+            // In der Schule gibt es Kanäle mit Terminen selten.
+            if semester.mode != .school || !appointments.isEmpty {
+                Section {
+                    if appointments.isEmpty {
+                        Text("Keine Termine an diesem Tag.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(appointments, id: \.node.persistentModelID) { item in
+                        AppointmentRow(semester: semester, course: item.course, node: item.node, day: day, canPlan: !isPast)
+                            .selectionDisabled()
+                    }
+                } header: {
+                    Text("Termine")
+                } footer: {
+                    if !appointments.isEmpty, !isPast {
+                        ListFootnote("Im Fokus kommen sie nach dem Vorgenommenen dran.")
+                    }
                 }
             }
 
@@ -563,7 +583,7 @@ private struct AppointmentRow: View {
                 .foregroundStyle(course.color)
             Text(node.title)
                 .fontWeight(.medium)
-            if let topic = node.trimmedTopic {
+            if let topic = node.topicDetail {
                 Text(topic)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -642,7 +662,7 @@ private struct CompletedRow: View {
             case .node(let course, let node):
                 Text(course.displayShortName).fontWeight(.semibold).foregroundStyle(course.color)
                 Text(node.title).fontWeight(.medium)
-                if let topic = node.trimmedTopic {
+                if let topic = node.topicDetail {
                     Text(topic).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)

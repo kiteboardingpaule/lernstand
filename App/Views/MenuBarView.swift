@@ -21,7 +21,7 @@ struct MenuBarLabel: View {
     }
 }
 
-/// Inhalt beim Klick auf das Symbol: Klausuren und Fristen ganz oben, dann Tagesplan und Heute, direkt abhakbar.
+/// Inhalt beim Klick auf das Symbol: Hausaufgaben, Klausuren und Fristen ganz oben, dann Tagesplan und Heute, direkt abhakbar.
 /// Der Rückstand erscheint nur, wenn im Tagesplan nichts mehr offen ist.
 struct MenuBarContent: View {
     @Query(filter: #Predicate<Semester> { $0.removedAt == nil }, sort: \Semester.startDate, order: .reverse) private var semesters: [Semester]
@@ -45,6 +45,7 @@ struct MenuBarContent: View {
             let today = fixedToday ?? timeline.date
             content(today: today)
                 .environment(\.today, today)
+                .environment(\.studyMode, (semesters.first(where: \.isActive) ?? semesters.first)?.mode ?? .university)
         }
         .frame(width: Self.width)
         // Beim Auf- und Zuklappen wechselt das aktive Fenster: Dann verschwindet, was abgehakt ist.
@@ -71,7 +72,7 @@ struct MenuBarContent: View {
                     .scrollBounceBehavior(.basedOnSize)
                 }
             } else {
-                Text("Noch kein Semester angelegt.")
+                Text("Noch nichts angelegt.")
                     .foregroundStyle(.secondary)
                     .padding(14)
             }
@@ -113,6 +114,16 @@ struct MenuBarContent: View {
         let filter = PlanFilter.menuBar
         let sections = semester.menuBarSections(today: today, filter: filter, kept: kept, keepsBacklog: isPlanningBacklog)
         VStack(alignment: .leading, spacing: 12) {
+            if semester.mode == .school {
+                Button { open(.homework) } label: {
+                    Label("Hausaufgabe eintragen", systemImage: "plus.circle.fill")
+                        .foregroundStyle(Color.homework)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 6)
+            }
             if semester.plan(on: today).isEmpty {
                 HStack {
                     Label("Für heute ist nichts geplant", systemImage: "list.bullet.clipboard")
@@ -154,7 +165,7 @@ struct MenuBarContent: View {
         return VStack(alignment: .leading, spacing: 1) {
             Button { withAnimation(.snappy) { toggleCollapsed(kind) } } label: {
                 HStack(spacing: 6) {
-                    Label(kind.title, systemImage: kind.systemImage)
+                    Label(kind.title(in: semester.mode), systemImage: kind.systemImage)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(kind.color)
                     Spacer()
@@ -217,6 +228,12 @@ struct MenuBarContent: View {
                     if kind == .backlog { isPlanningBacklog = true }
                     semester.addToPlan(node: node, on: today, in: context)
                 }
+            case .homework(let todo):
+                if let item = semester.planItem(for: todo, on: today) {
+                    semester.removeFromPlan(item)
+                } else {
+                    semester.addToPlan(todo: todo, on: today, in: context)
+                }
             }
         }
     }
@@ -231,6 +248,7 @@ struct MenuBarContent: View {
 private extension MenuBarSection.Kind {
     var color: Color {
         switch self {
+        case .homework: .homework
         case .exams: .exam
         case .deadlines: .red
         case .plan: .plan
@@ -244,8 +262,9 @@ private extension MenuBarEntry {
     var sidebarItem: SidebarItem {
         switch self {
         case .exam: .exams
+        case .homework: .homework
         case .node(let course, _): .course(course)
-        case .plan(let item): item.course.map { .course($0) } ?? (item.todo == nil ? .plan : .general)
+        case .plan(let item): item.todo?.isHomework == true ? .homework : item.course.map { .course($0) } ?? (item.todo == nil ? .plan : .general)
         }
     }
 }
@@ -285,7 +304,7 @@ private struct MenuBarRow: View {
             }
         }
         .onHover { isUnderMouse = $0 }
-        .help(isExam ? "Klausuren öffnen" : entry.isDone ? "Als offen markieren" : "Abhaken")
+        .help(isExam ? "\(semester.mode.exams) öffnen" : entry.isDone ? "Als offen markieren" : "Abhaken")
         .contextMenu {
             if !isExam {
                 Button(entry.isDone ? "Als offen markieren" : "Abhaken", action: check)
@@ -301,6 +320,7 @@ private struct MenuBarRow: View {
         switch entry {
         case .exam: EmptyView()
         case .node(_, let node): PlanMenuButton(node: node)
+        case .homework(let todo): PlanMenuButton(todo: todo)
         case .plan(let item):
             if item.isFreeText { Button("Aus dem Tagesplan nehmen", action: plan) } else { PlanMenuButton(node: item.node, todo: item.todo) }
         }
@@ -313,6 +333,7 @@ private struct MenuBarRow: View {
         case .exam: false
         case .plan: true
         case .node(_, let node): semester.planItem(for: node, on: today) != nil
+        case .homework(let todo): semester.planItem(for: todo, on: today) != nil
         }
     }
 
@@ -346,6 +367,15 @@ private struct MenuBarRow: View {
                 }
             }
             .accessibilityLabel("\(course.displayShortName) \(node.title)")
+        case .homework(let todo):
+            line(node: nil, title: todo.text, detail: "") {
+                if !todo.isDone, let due = todo.dueDate {
+                    let isUrgent = todo.isUrgent(today: today)
+                    Text(DayFormat.relative(due, today: today))
+                        .fontWeight(isUrgent ? .semibold : .regular)
+                        .foregroundStyle(isUrgent ? Color.red : Color.secondary)
+                }
+            }
         case .plan(let item):
             line(node: item.node, title: item.title, detail: item.detail ?? "") {
                 if let hint = item.hint(today: today) {
