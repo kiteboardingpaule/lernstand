@@ -667,6 +667,47 @@ import Testing
         table.picture("8-aufholplan")
     }
 
+    /// Seitenleiste mit der Maus breiter und schmaler ziehen, während der Kalender das Layout wechselt.
+    /// Wurde die Tagesliste dabei ausgetauscht, stürzte die App ab (1.1.0).
+    @Test func draggingTheSidebarKeepsTheDayListAlive() throws {
+        let defaults = try #require(UserDefaults(suiteName: "SemesterProgressTests"))
+        defaults.set("month", forKey: "calendarMode")
+        defer { defaults.removeObject(forKey: "calendarMode") }
+        let stage = Stage(ContentView().defaultAppStorage(defaults).modelContainer(container), size: CGSize(width: 980, height: 800))
+        defer { stage.close() }
+        func views<View: NSView>(_ type: View.Type, in view: NSView) -> [View] {
+            (view as? View).map { [$0] } ?? [] + view.subviews.flatMap { views(type, in: $0) }
+        }
+        let split = try #require(views(NSSplitView.self, in: stage.host).first, "keine Trennlinie")
+        func divider() -> CGFloat { split.convert(CGPoint(x: split.arrangedSubviews[0].frame.maxX, y: 0), to: stage.host).x }
+        func dayList() -> NSTableView? { views(NSTableView.self, in: split.arrangedSubviews[1]).first }
+        // Das Hauptfenster der Test-App hört auf denselben Link und nimmt ihn manchmal zuerst.
+        for _ in 0..<15 where dayList() == nil {
+            PageLink.shared.page = .calendar
+            stage.settle(0.4)
+        }
+        let list = try #require(dayList(), "keine Tagesliste")
+        let start = divider()
+        #expect(980 - start >= 720)
+        stage.drag(from: CGPoint(x: start, y: 500), to: CGPoint(x: start + 150, y: 500))
+        stage.settle(0.5)
+        #expect(980 - divider() < 720, "Trennlinie steht bei \(divider())")
+        #expect(dayList() === list)
+        stage.picture("110-kalender-schmal")
+        stage.drag(from: CGPoint(x: divider(), y: 500), to: CGPoint(x: start, y: 500))
+        stage.settle(0.5)
+        #expect(980 - divider() >= 720 && dayList() === list)
+        stage.picture("111-kalender-breit")
+        // Öfter und mit offener Maustaste über die Grenze hin und her.
+        for _ in 0..<4 {
+            stage.mouse(.leftMouseDown, CGPoint(x: divider(), y: 500))
+            for x in [40.0, 150, 60, 0] { stage.mouse(.leftMouseDragged, CGPoint(x: start + x, y: 500)) }
+            stage.mouse(.leftMouseUp, CGPoint(x: start, y: 500))
+        }
+        stage.settle(0.3)
+        #expect(dayList() === list)
+    }
+
     @Test func popoversRender() throws {
         guard ProcessInfo.processInfo.environment["SNAPSHOT_FOLDER"] != nil else { return }
         let video = course.sortedChannels[1].sortedNodes[2]

@@ -32,38 +32,25 @@ struct CalendarPage: View {
                         mode = .month
                     }
                 }
-            } else if geometry.size.width >= 720 {
-                HStack(alignment: .top, spacing: 0) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            title
-                            monthPanel
-                            summaryPanel
-                        }
-                        .padding(20)
-                    }
-                    .frame(width: 350)
-                    Divider()
-                    dayDetail(header: nil)
-                }
             } else {
-                // Schmales Fenster: der Monat steht über dem Tag in derselben Liste, die Zahlen daneben oder darunter.
-                dayDetail(header: AnyView(
-                    VStack(alignment: .leading, spacing: 16) {
-                        title
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .top, spacing: 24) {
-                                monthPanel.frame(width: 320)
-                                summaryPanel.frame(width: 260, alignment: .leading)
-                            }
+                let isWide = geometry.size.width >= 720
+                // Die Tagesliste steht in beiden Fällen an derselben Stelle und bleibt so dieselbe. Tauscht SwiftUI sie aus,
+                // während an der Seitenleiste gezogen wird, zeichnet AppKit die entfernte Liste noch einmal, und die App stürzt ab.
+                HStack(alignment: .top, spacing: 0) {
+                    if isWide {
+                        ScrollView {
                             VStack(alignment: .leading, spacing: 16) {
-                                monthPanel.frame(maxWidth: 420)
+                                title
+                                monthPanel
                                 summaryPanel
                             }
+                            .padding(20)
                         }
+                        .frame(width: 350)
+                        Divider()
                     }
-                    .padding(.vertical, 8)
-                ))
+                    dayDetail(header: isWide ? nil : AnyView(narrowHeader))
+                }
             }
         }
         .navigationTitle("Kalender")
@@ -80,6 +67,24 @@ struct CalendarPage: View {
                 selectedDay = Calendar.semester.startOfDay(for: newValue)
             }
         }
+    }
+
+    /// Schmales Fenster: der Monat steht über dem Tag in derselben Liste, die Zahlen daneben oder darunter.
+    private var narrowHeader: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            title
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) {
+                    monthPanel.frame(width: 320)
+                    summaryPanel.frame(width: 260, alignment: .leading)
+                }
+                VStack(alignment: .leading, spacing: 16) {
+                    monthPanel.frame(maxWidth: 420)
+                    summaryPanel
+                }
+            }
+        }
+        .padding(.vertical, 8)
     }
 
     private var title: some View {
